@@ -17,6 +17,8 @@ import 'src/public_board_join_view.dart';
 import 'src/server_setup.dart';
 import 'src/theme.dart';
 
+const _nativeAppName = 'Message';
+
 void main() {
   final base = serverBase();
   final admin = kIsWeb && Uri.base.path == '/admin';
@@ -75,7 +77,8 @@ class _GroupChatAppState extends State<GroupChatApp> {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-    onGenerateTitle: (context) => context.strings.appTitle,
+    onGenerateTitle: (context) =>
+        kIsWeb ? context.strings.appTitle : _nativeAppName,
     localizationsDelegates: AppLocalizations.localizationsDelegates,
     supportedLocales: AppLocalizations.supportedLocales,
     localeListResolutionCallback: (preferred, supported) {
@@ -388,7 +391,7 @@ class _Brand extends StatelessWidget {
       ),
       const SizedBox(width: 10),
       Text(
-        context.strings.appName,
+        kIsWeb ? context.strings.appName : _nativeAppName,
         style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700),
       ),
     ],
