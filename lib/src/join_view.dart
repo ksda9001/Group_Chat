@@ -102,32 +102,38 @@ class _JoinViewState extends State<JoinView> {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      final wide = constraints.maxWidth >= 850;
+      final wide = constraints.maxWidth >= 870;
+      final top = (constraints.maxHeight * .13).clamp(56.0, 124.0);
       return SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(
-          wide ? 40 : 18,
-          wide ? 42 : 24,
-          wide ? 40 : 18,
-          32,
+          wide ? 48 : 20,
+          wide ? top : 27,
+          wide ? 48 : 20,
+          36,
         ),
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1100),
+            constraints: BoxConstraints(maxWidth: wide ? 1120 : 520),
             child: wide
                 ? Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      const Expanded(flex: 11, child: _Intro(wide: true)),
-                      const SizedBox(width: 28),
-                      Expanded(flex: 10, child: _joinCard()),
+                      const Expanded(
+                        child: Entrance(child: _Intro(wide: true)),
+                      ),
+                      const SizedBox(width: 42),
+                      SizedBox(
+                        width: 390,
+                        child: Entrance(order: 1, child: _joinCard(wide: true)),
+                      ),
                     ],
                   )
                 : Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const _Intro(wide: false),
-                      const SizedBox(height: 20),
-                      _joinCard(),
+                      const Entrance(child: _Intro(wide: false)),
+                      const SizedBox(height: 24),
+                      Entrance(order: 1, child: _joinCard(wide: false)),
                     ],
                   ),
           ),
@@ -136,9 +142,11 @@ class _JoinViewState extends State<JoinView> {
     },
   );
 
-  Widget _joinCard() {
+  Widget _joinCard({required bool wide}) {
     final grant = _pending?.access;
     return Surface(
+      shadow: wide,
+      padding: EdgeInsets.all(wide ? 30 : 22),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
@@ -155,7 +163,7 @@ class _JoinViewState extends State<JoinView> {
               _Step('设置用户名', active: grant != null),
             ],
           ),
-          const SizedBox(height: 29),
+          const SizedBox(height: 22),
           Text(
             grant == null ? '验证房间密码' : '你想用什么名字？',
             style: const TextStyle(
@@ -164,25 +172,26 @@ class _JoinViewState extends State<JoinView> {
               fontWeight: FontWeight.w700,
             ),
           ),
-          const SizedBox(height: 9),
-          Text(
-            grant == null
-                ? '输入聊天室名称和房间创建者提供的密码。'
-                : '你即将加入「${grant.roomName}」。房间内的人会看到这个名字。',
-            style: const TextStyle(color: muted, height: 1.55),
-          ),
-          const SizedBox(height: 23),
+          if (grant != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              '你即将加入「${grant.roomName}」。房间内的人会看到这个名字。',
+              style: const TextStyle(color: muted, height: 1.55),
+            ),
+          ],
+          const SizedBox(height: 19),
           if (grant == null) ...[
-            TextField(
-              controller: _roomName,
-              enabled: !_working,
-              textInputAction: TextInputAction.next,
-              autocorrect: false,
-              enableSuggestions: false,
-              decoration: const InputDecoration(
-                labelText: '聊天室名称',
-                hintText: '输入房间名称',
-                prefixIcon: Icon(Icons.forum_outlined, size: 21),
+            FieldLabel(
+              '聊天室名称',
+              child: TextField(
+                controller: _roomName,
+                enabled: !_working,
+                textInputAction: TextInputAction.next,
+                autocorrect: false,
+                enableSuggestions: false,
+                decoration: const InputDecoration(
+                  prefixIcon: Icon(Icons.forum_outlined, size: 19),
+                ),
               ),
             ),
             const SizedBox(height: 14),
@@ -193,18 +202,19 @@ class _JoinViewState extends State<JoinView> {
               onSubmit: _submit,
             ),
           ] else
-            TextField(
-              key: const ValueKey('nickname'),
-              controller: _nickname,
-              autofocus: true,
-              enabled: !_working,
-              maxLength: 24,
-              textInputAction: TextInputAction.go,
-              onSubmitted: (_) => _submit(),
-              decoration: const InputDecoration(
-                labelText: '用户名',
-                hintText: '输入显示在聊天中的名字',
-                prefixIcon: Icon(Icons.person_outline_rounded, size: 21),
+            FieldLabel(
+              '用户名',
+              child: TextField(
+                key: const ValueKey('nickname'),
+                controller: _nickname,
+                autofocus: true,
+                enabled: !_working,
+                maxLength: 24,
+                textInputAction: TextInputAction.go,
+                onSubmitted: (_) => _submit(),
+                decoration: const InputDecoration(
+                  prefixIcon: Icon(Icons.person_outline_rounded, size: 19),
+                ),
               ),
             ),
           if (_error != null) ...[
@@ -244,20 +254,13 @@ class _Step extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = complete
-        ? mint
-        : active
-        ? accent
-        : muted;
+    final color = complete || active ? accent : muted;
     return Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
         Icon(
-          complete
-              ? Icons.check_circle_outline_rounded
-              : active
-              ? Icons.radio_button_checked_rounded
-              : Icons.radio_button_unchecked_rounded,
-          size: 16,
+          complete ? Icons.check_rounded : Icons.circle,
+          size: complete ? 15 : 7,
           color: color,
         ),
         const SizedBox(width: 7),
@@ -265,7 +268,7 @@ class _Step extends StatelessWidget {
           label,
           style: TextStyle(
             color: color,
-            fontSize: 12,
+            fontSize: 13,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -280,122 +283,79 @@ class _Intro extends StatelessWidget {
   final bool wide;
 
   @override
-  Widget build(BuildContext context) => Container(
-    clipBehavior: Clip.antiAlias,
-    decoration: BoxDecoration(
-      gradient: const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [Color(0xff291b3d), Color(0xff1a1329), Color(0xff201432)],
-      ),
-      borderRadius: BorderRadius.circular(23),
-      border: Border.all(color: const Color(0xff403052)),
-    ),
-    child: Stack(
+  Widget build(BuildContext context) {
+    final title = TextStyle(
+      fontSize: wide ? 62 : 34,
+      height: 1.12,
+      fontWeight: FontWeight.w700,
+      letterSpacing: wide ? -2.4 : -.8,
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Positioned(
-          right: wide ? -65 : -104,
-          bottom: wide ? -84 : -116,
-          child: const _LockArtwork(),
+        Semantics(
+          header: true,
+          child: wide
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      spacing: 15,
+                      runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text('加入', style: title),
+                        const _HeroPhoto(width: 172, height: 60),
+                      ],
+                    ),
+                    Text('加密聊天室', style: title),
+                  ],
+                )
+              : Text('加入加密聊天室', style: title),
         ),
-        Padding(
-          padding: EdgeInsets.all(wide ? 34 : 23),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Mark(Icons.lock_outline_rounded, size: 43),
-              SizedBox(height: wide ? 29 : 16),
-              Text(
-                wide ? '加入加密\n聊天室' : '加入加密聊天室',
-                style: TextStyle(
-                  fontSize: wide ? 51 : 30,
-                  height: 1.13,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: wide ? -2.2 : -1,
-                ),
-              ),
-              const SizedBox(height: 13),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 280),
-                child: const Text(
-                  '输入聊天室名称和密码。选择一个用户名，即可开始对话。',
-                  style: TextStyle(color: muted, height: 1.6),
-                ),
-              ),
-              SizedBox(height: wide ? 36 : 20),
-              const Wrap(
-                spacing: 17,
-                runSpacing: 9,
-                children: [
-                  _Feature(Icons.verified_user_outlined, '端到端加密'),
-                  _Feature(Icons.person_outline_rounded, '无需注册'),
-                ],
-              ),
-            ],
+        if (!wide) ...[
+          const SizedBox(height: 12),
+          const _HeroPhoto(width: 208, height: 58),
+        ],
+        SizedBox(height: wide ? 21 : 12),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 310),
+          child: const Text(
+            '输入房间名称和密码，再设置用户名。',
+            style: TextStyle(color: muted, fontSize: 15, height: 1.6),
           ),
         ),
-      ],
-    ),
-  );
-}
-
-class _Feature extends StatelessWidget {
-  const _Feature(this.icon, this.text);
-
-  final IconData icon;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Icon(icon, size: 16, color: mint),
-      const SizedBox(width: 6),
-      Text(text, style: const TextStyle(color: ink, fontSize: 12)),
-    ],
-  );
-}
-
-class _LockArtwork extends StatelessWidget {
-  const _LockArtwork();
-
-  @override
-  Widget build(BuildContext context) => IgnorePointer(
-    child: ExcludeSemantics(
-      child: SizedBox.square(
-        dimension: 290,
-        child: Stack(
-          alignment: Alignment.center,
+        SizedBox(height: wide ? 32 : 14),
+        const Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            for (final size in [286.0, 232.0, 176.0])
-              Container(
-                width: size,
-                height: size,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(color: accent.withValues(alpha: .12)),
-                ),
-              ),
-            Transform.rotate(
-              angle: -.24,
-              child: Container(
-                width: 92,
-                height: 92,
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: .06),
-                  border: Border.all(color: accent.withValues(alpha: .22)),
-                  borderRadius: BorderRadius.circular(25),
-                ),
-                child: Icon(
-                  Icons.lock_outline_rounded,
-                  size: 44,
-                  color: accent.withValues(alpha: .28),
-                ),
-              ),
-            ),
+            Icon(Icons.person_outline_rounded, size: 18, color: accent),
+            SizedBox(width: 8),
+            Text('无需注册', style: TextStyle(color: muted, fontSize: 14)),
           ],
         ),
-      ),
+      ],
+    );
+  }
+}
+
+class _HeroPhoto extends StatelessWidget {
+  const _HeroPhoto({required this.width, required this.height});
+
+  final double width;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(9),
+    child: Image.asset(
+      'assets/images/sea-glass-envelope.webp',
+      width: width,
+      height: height,
+      fit: BoxFit.cover,
+      alignment: const Alignment(.04, .12),
+      excludeFromSemantics: true,
     ),
   );
 }

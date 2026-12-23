@@ -111,16 +111,18 @@ class _ServerSetupState extends State<ServerSetup> {
                       style: TextStyle(color: muted),
                     ),
                     const SizedBox(height: 19),
-                    TextField(
-                      controller: _address,
-                      keyboardType: TextInputType.url,
-                      textInputAction: TextInputAction.go,
-                      onSubmitted: (_) => _save(),
-                      autocorrect: false,
-                      enableSuggestions: false,
-                      decoration: const InputDecoration(
-                        labelText: '服务器地址',
-                        hintText: 'https://chat.example.com',
+                    FieldLabel(
+                      '服务器地址',
+                      child: TextField(
+                        controller: _address,
+                        keyboardType: TextInputType.url,
+                        textInputAction: TextInputAction.go,
+                        onSubmitted: (_) => _save(),
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        decoration: const InputDecoration(
+                          hintText: 'https://chat.example.com',
+                        ),
                       ),
                     ),
                     if (_error != null) ...[

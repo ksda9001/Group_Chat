@@ -1,7 +1,7 @@
 name: group_chat
 description: Private, encrypted group chat.
 publish_to: none
-version: 1.1.0+2
+version: 1.2.0+3
 
 environment:
   sdk: ^3.14.4
@@ -25,3 +25,27 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+
+  assets:
+    - assets/images/sea-glass-envelope.webp
+    - assets/fonts/Geist-OFL.txt
+    - assets/fonts/NotoSansSC-OFL.txt
+
+  fonts:
+    - family: Geist
+      fonts:
+        - asset: assets/fonts/Geist-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Geist-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Geist-Bold.ttf
+          weight: 700
+    - family: Geist Mono
+      fonts:
+        - asset: assets/fonts/GeistMono-Regular.ttf
+    - family: Noto SC UI
+      fonts:
+        - asset: assets/fonts/NotoSansSC-UI-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/NotoSansSC-UI-Bold.ttf
+          weight: 700

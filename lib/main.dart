@@ -100,7 +100,7 @@ class _WorkspaceState extends State<_Workspace> {
     body: SafeArea(
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final desktop = constraints.maxWidth >= 740;
+          final desktop = constraints.maxWidth >= 768;
           final chat = _chat;
           final joinLabel = chat == null ? '加入聊天室' : '当前聊天室';
           final tabs = IndexedStack(
@@ -118,26 +118,18 @@ class _WorkspaceState extends State<_Workspace> {
               AdminView(api: _api),
             ],
           );
-          final content = Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (desktop && (chat == null || _tab == 1))
-                _DesktopHeader(_tab == 0 ? '加入聊天室' : '聊天室管理'),
-              Expanded(child: tabs),
-            ],
-          );
           if (desktop) {
             return Row(
               children: [
                 _desktopNav(joinLabel),
-                Expanded(child: content),
+                Expanded(child: tabs),
               ],
             );
           }
           return Column(
             children: [
               _mobileNav(joinLabel),
-              Expanded(child: content),
+              Expanded(child: tabs),
             ],
           );
         },
@@ -146,8 +138,8 @@ class _WorkspaceState extends State<_Workspace> {
   );
 
   Widget _desktopNav(String joinLabel) => Container(
-    width: 223,
-    padding: const EdgeInsets.fromLTRB(15, 20, 15, 17),
+    width: 216,
+    padding: const EdgeInsets.fromLTRB(16, 23, 16, 18),
     decoration: const BoxDecoration(
       color: sidebar,
       border: Border(right: BorderSide(color: line)),
@@ -155,8 +147,8 @@ class _WorkspaceState extends State<_Workspace> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Padding(padding: EdgeInsets.only(left: 6), child: _Brand()),
-        const SizedBox(height: 43),
+        const Padding(padding: EdgeInsets.only(left: 7), child: _Brand()),
+        const SizedBox(height: 40),
         _NavItem(
           Icons.forum_outlined,
           joinLabel,
@@ -183,9 +175,9 @@ class _WorkspaceState extends State<_Workspace> {
           padding: EdgeInsets.fromLTRB(8, 10, 0, 1),
           child: Row(
             children: [
-              Icon(Icons.verified_user_outlined, size: 16, color: mint),
+              Icon(Icons.lock_outline_rounded, size: 17, color: accent),
               SizedBox(width: 8),
-              Text('消息端到端加密', style: TextStyle(color: muted, fontSize: 12)),
+              Text('端到端加密', style: TextStyle(color: muted, fontSize: 14)),
             ],
           ),
         ),
@@ -195,7 +187,7 @@ class _WorkspaceState extends State<_Workspace> {
 
   Widget _mobileNav(String joinLabel) => Container(
     width: double.infinity,
-    padding: const EdgeInsets.fromLTRB(12, 9, 12, 8),
+    padding: const EdgeInsets.fromLTRB(17, 7, 12, 7),
     decoration: const BoxDecoration(
       color: sidebar,
       border: Border(bottom: BorderSide(color: line)),
@@ -204,33 +196,35 @@ class _WorkspaceState extends State<_Workspace> {
       children: [
         const _Brand(compact: true),
         const Spacer(),
-        if (widget.onChangeServer != null)
-          IconButton(
-            tooltip: '更换服务器',
-            visualDensity: VisualDensity.compact,
-            onPressed: widget.onChangeServer,
-            icon: const Icon(Icons.settings_outlined, size: 18, color: muted),
+        PopupMenuButton<int>(
+          tooltip: '导航菜单',
+          color: panel,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: const BorderSide(color: line),
           ),
-        Flexible(
-          flex: 4,
-          child: _NavItem(
-            Icons.forum_outlined,
-            joinLabel,
-            compact: true,
-            active: _tab == 0,
-            onTap: () => _navigate(0),
-          ),
-        ),
-        const SizedBox(width: 4),
-        Flexible(
-          flex: 4,
-          child: _NavItem(
-            Icons.admin_panel_settings_outlined,
-            '房间管理',
-            compact: true,
-            active: _tab == 1,
-            onTap: () => _navigate(1),
-          ),
+          icon: const Icon(Icons.menu_rounded, size: 23),
+          onSelected: (value) {
+            if (value == 2) {
+              widget.onChangeServer?.call();
+            } else {
+              _navigate(value);
+            }
+          },
+          itemBuilder: (context) => [
+            CheckedPopupMenuItem(
+              value: 0,
+              checked: _tab == 0,
+              child: Text(joinLabel),
+            ),
+            CheckedPopupMenuItem(
+              value: 1,
+              checked: _tab == 1,
+              child: const Text('房间管理'),
+            ),
+            if (widget.onChangeServer != null)
+              const PopupMenuItem(value: 2, child: Text('更换服务器')),
+          ],
         ),
       ],
     ),
@@ -246,33 +240,17 @@ class _Brand extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      Mark(Icons.chat_bubble_outline_rounded, size: compact ? 32 : 40),
-      SizedBox(width: compact ? 6 : 11),
+      Mark(
+        Icons.chat_bubble_outline_rounded,
+        size: compact ? 33 : 39,
+        filled: true,
+      ),
+      const SizedBox(width: 10),
       const Text(
         '密语',
-        style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+        style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700),
       ),
     ],
-  );
-}
-
-class _DesktopHeader extends StatelessWidget {
-  const _DesktopHeader(this.title);
-
-  final String title;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    height: 69,
-    padding: const EdgeInsets.symmetric(horizontal: 32),
-    alignment: Alignment.centerLeft,
-    decoration: const BoxDecoration(
-      border: Border(bottom: BorderSide(color: line)),
-    ),
-    child: Text(
-      title,
-      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-    ),
   );
 }
 
@@ -282,13 +260,11 @@ class _NavItem extends StatelessWidget {
     this.text, {
     required this.active,
     required this.onTap,
-    this.compact = false,
   });
 
   final IconData icon;
   final String text;
   final bool active;
-  final bool compact;
   final VoidCallback onTap;
 
   @override
@@ -298,21 +274,37 @@ class _NavItem extends StatelessWidget {
       selected: active,
       button: true,
       child: Material(
-        color: active ? const Color(0xff2c2140) : Colors.transparent,
-        borderRadius: BorderRadius.circular(10),
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(9),
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(10),
-          child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: compact ? 8 : 12,
-              vertical: compact ? 9 : 12,
+          borderRadius: BorderRadius.circular(9),
+          child: AnimatedContainer(
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 180),
+            curve: Curves.easeOutCubic,
+            constraints: const BoxConstraints(minHeight: 46),
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 10),
+            decoration: BoxDecoration(
+              color: active ? selectedSurface : Colors.transparent,
+              borderRadius: BorderRadius.circular(9),
+              border: Border.all(
+                color: active ? const Color(0xff384842) : Colors.transparent,
+              ),
             ),
             child: Row(
-              mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
               children: [
-                Icon(icon, color: color, size: compact ? 17 : 20),
-                const SizedBox(width: 7),
+                SizedBox(
+                  width: 2,
+                  height: 16,
+                  child: ColoredBox(
+                    color: active ? accent : Colors.transparent,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Icon(icon, color: color, size: 18),
+                const SizedBox(width: 10),
                 Flexible(
                   child: Text(
                     text,
@@ -320,7 +312,7 @@ class _NavItem extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: color,
-                      fontSize: compact ? 12 : 14,
+                      fontSize: 14,
                       fontWeight: active ? FontWeight.w700 : FontWeight.w500,
                     ),
                   ),
