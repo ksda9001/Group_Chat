@@ -13,8 +13,8 @@ import 'room_crypto.dart';
 enum ConnectionPhase { connecting, ready, reconnecting, ended }
 
 class ChatController extends ChangeNotifier {
-  ChatController(this._api, this.member, Invitation invite)
-    : _crypto = RoomCrypto(invite.key);
+  ChatController(this._api, this.member, String roomKey)
+    : _crypto = RoomCrypto(roomKey);
 
   final ChatApi _api;
   final MemberSession member;

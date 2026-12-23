@@ -16,24 +16,15 @@ import 'src/theme.dart';
 
 void main() {
   final base = serverBase();
-  final invite = kIsWeb && base != null
-      ? Invitation.parse(Uri.base.toString(), base)
-      : null;
   final admin = kIsWeb && Uri.base.path == '/admin';
   usePathUrlStrategy();
-  runApp(GroupChatApp(base: base, initialInvite: invite, showAdmin: admin));
+  runApp(GroupChatApp(base: base, showAdmin: admin));
 }
 
 class GroupChatApp extends StatelessWidget {
-  const GroupChatApp({
-    super.key,
-    required this.base,
-    this.initialInvite,
-    this.showAdmin = false,
-  });
+  const GroupChatApp({super.key, required this.base, this.showAdmin = false});
 
   final Uri? base;
-  final Invitation? initialInvite;
   final bool showAdmin;
 
   @override
@@ -42,16 +33,11 @@ class GroupChatApp extends StatelessWidget {
     debugShowCheckedModeBanner: false,
     theme: chatTheme(),
     home: base != null
-        ? _Workspace(
-            base: base!,
-            initialInvite: initialInvite,
-            showAdmin: showAdmin,
-          )
+        ? _Workspace(base: base!, showAdmin: showAdmin)
         : ServerSetup(
             builder: (selected, changeServer) => _Workspace(
               key: ValueKey(selected),
               base: selected,
-              initialInvite: null,
               showAdmin: false,
               onChangeServer: changeServer,
             ),
@@ -63,13 +49,11 @@ class _Workspace extends StatefulWidget {
   const _Workspace({
     super.key,
     required this.base,
-    required this.initialInvite,
     required this.showAdmin,
     this.onChangeServer,
   });
 
   final Uri base;
-  final Invitation? initialInvite;
   final bool showAdmin;
   final VoidCallback? onChangeServer;
 
@@ -80,13 +64,13 @@ class _Workspace extends StatefulWidget {
 class _WorkspaceState extends State<_Workspace> {
   late final _api = ChatApi(widget.base);
   late int _tab = widget.showAdmin ? 1 : 0;
-  late Invitation? _lastInvite = widget.initialInvite;
+  String? _lastRoomName;
   ChatController? _chat;
 
-  void _join(MemberSession session, Invitation invitation) {
+  void _join(MemberSession session, String roomKey) {
     setState(() {
-      _lastInvite = invitation;
-      _chat = ChatController(_api, session, invitation);
+      _lastRoomName = session.roomName;
+      _chat = ChatController(_api, session, roomKey);
     });
   }
 
@@ -124,7 +108,11 @@ class _WorkspaceState extends State<_Workspace> {
             sizing: StackFit.expand,
             children: [
               if (chat == null)
-                JoinView(api: _api, initialInvite: _lastInvite, onJoin: _join)
+                JoinView(
+                  api: _api,
+                  initialRoomName: _lastRoomName,
+                  onJoin: _join,
+                )
               else
                 ChatView(controller: chat, onLeave: _leave),
               AdminView(api: _api),

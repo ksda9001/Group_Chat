@@ -1,7 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import {
-  ApiError, base64url, bearer, checkedToken, decodeBase64, digest, equalSecrets, json, label,
-  messagePattern, passwordVerifier, randomToken, readBody, requiredText, roomPattern,
+  ApiError, base64url, bearer, checkedToken, credentialVerifier, decodeBase64, digest, equalSecrets, json, label,
+  messagePattern, randomToken, readBody, requiredText, roomPattern,
 } from "./protocol";
 
 export type ChatEnv = Env & {
@@ -24,6 +24,12 @@ type RoomSummary = {
   messageCount: number;
 };
 type RoomRow = { id: string; name: string; status: "open" | "closed"; salt: string; verifier: string };
+type RoomEntry = {
+  salt: string;
+  verifier: string;
+  key_nonce: string;
+  wrapped_key: string;
+};
 type Member = { id: string; roomId: string; nickname: string; expiresAt: number; createdAt: number };
 type EncryptedMessage = {
   seq: number;
@@ -54,6 +60,10 @@ export class ChatService extends DurableObject<ChatEnv> {
       CREATE TABLE IF NOT EXISTS rooms (
         id TEXT PRIMARY KEY, name TEXT NOT NULL, status TEXT NOT NULL,
         salt TEXT NOT NULL, verifier TEXT NOT NULL, created_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS room_entry_keys (
+        room_id TEXT PRIMARY KEY REFERENCES rooms(id) ON DELETE CASCADE,
+        name_key TEXT NOT NULL UNIQUE, key_nonce TEXT NOT NULL, wrapped_key TEXT NOT NULL
       );
       CREATE TABLE IF NOT EXISTS admin_sessions (token TEXT PRIMARY KEY, expires_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS members (
@@ -86,7 +96,7 @@ export class ChatService extends DurableObject<ChatEnv> {
 
   async fetch(request: Request): Promise<Response> {
     try {
-      if (!this.env.ADMIN_PASSWORD || this.env.ADMIN_PASSWORD.length < 16 ||
+      if (!this.env.ADMIN_PASSWORD || this.env.ADMIN_PASSWORD.length < 10 ||
           !this.env.ROOM_PASSWORD_PEPPER || this.env.ROOM_PASSWORD_PEPPER.length < 32) {
         throw new ApiError(503, "server_not_configured");
       }
@@ -123,11 +133,12 @@ export class ChatService extends DurableObject<ChatEnv> {
         if (method === "PATCH" || method === "DELETE") return this.manageRoom(request, segments[4]);
       }
     }
+    if (url.pathname === "/api/rooms/lookup" && method === "POST") return this.lookupRoom(request, ip);
     if (segments[2] === "rooms" && segments.length === 5 && roomPattern.test(segments[3])) {
       const roomId = segments[3];
       switch (segments[4]) {
-        case "access":
-          if (method === "POST") return this.roomAccess(request, roomId, ip);
+        case "unlock":
+          if (method === "POST") return this.unlockRoom(request, roomId, ip);
           break;
         case "join":
           if (method === "POST") return this.joinRoom(request, roomId);
@@ -200,20 +211,37 @@ export class ChatService extends DurableObject<ChatEnv> {
     return json({ token });
   }
 
+  private async readRoomEntry(body: Record<string, unknown>): Promise<RoomEntry> {
+    const salt = base64url(decodeBase64(body.salt, 16, 16));
+    const credential = base64url(decodeBase64(body.credential, 32, 32));
+    const keyNonce = base64url(decodeBase64(body.keyNonce, 12, 12));
+    const wrappedKey = base64url(decodeBase64(body.wrappedKey, 48, 48));
+    return {
+      salt,
+      verifier: await credentialVerifier(credential, salt, this.env.ROOM_PASSWORD_PEPPER!),
+      key_nonce: keyNonce,
+      wrapped_key: wrappedKey,
+    };
+  }
+
   private async createRoom(request: Request): Promise<Response> {
     const body = await readBody(request);
     const name = label(body.name, 60, "invalid_room_name");
-    const password = requiredText(body.password, 10, 128, "invalid_room_password");
-    if (!password.trim()) throw new ApiError(400, "invalid_room_password");
+    const nameKey = name.toLowerCase();
+    const entry = await this.readRoomEntry(body);
     await this.requireAdmin(request);
-    const salt = crypto.getRandomValues(new Uint8Array(16));
-    const verifier = await passwordVerifier(password, salt, this.env.ROOM_PASSWORD_PEPPER!);
-    await this.requireAdmin(request);
+    if (this.one("SELECT 1 FROM room_entry_keys WHERE name_key = ?", nameKey)) {
+      throw new ApiError(409, "room_name_taken");
+    }
     const room: RoomSummary = {
       id: crypto.randomUUID(), name, status: "open", createdAt: Date.now(), messageCount: 0,
     };
-    this.sql.exec("INSERT INTO rooms VALUES (?, ?, 'open', ?, ?, ?)",
-      room.id, name, base64url(salt), verifier, room.createdAt);
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec("INSERT INTO rooms VALUES (?, ?, 'open', ?, ?, ?)",
+        room.id, name, entry.salt, entry.verifier, room.createdAt);
+      this.sql.exec("INSERT INTO room_entry_keys (room_id, name_key, key_nonce, wrapped_key) VALUES (?, ?, ?, ?)",
+        room.id, nameKey, entry.key_nonce, entry.wrapped_key);
+    });
     return json({ room }, 201);
   }
 
@@ -247,19 +275,34 @@ export class ChatService extends DurableObject<ChatEnv> {
     return room;
   }
 
-  private async roomAccess(request: Request, roomId: string, ip: string): Promise<Response> {
+  private async lookupRoom(request: Request, ip: string): Promise<Response> {
+    this.limit(`lookup:${ip}`, 60, 10 * MINUTE);
+    const body = await readBody(request);
+    const nameKey = label(body.name, 60, "invalid_room_name").toLowerCase();
+    const entry = this.one<{ room_id: string }>("SELECT room_id FROM room_entry_keys WHERE name_key = ?", nameKey);
+    if (!entry) throw new ApiError(404, "room_not_found");
+    const room = this.getRoom(entry.room_id, true);
+    return json({ roomId: room.id, salt: room.salt });
+  }
+
+  private async unlockRoom(request: Request, roomId: string, ip: string): Promise<Response> {
     const room = this.getRoom(roomId, true);
+    const entry = this.one<Pick<RoomEntry, "key_nonce" | "wrapped_key">>(
+      "SELECT key_nonce, wrapped_key FROM room_entry_keys WHERE room_id = ?", roomId,
+    );
+    if (!entry) throw new ApiError(404, "room_not_found");
     this.limit(`access:${roomId}:${ip}`, 12, 10 * MINUTE);
     const body = await readBody(request);
-    const password = requiredText(body.password, 1, 128, "invalid_room_password");
-    const expected = await passwordVerifier(password, decodeBase64(room.salt, 16, 16), this.env.ROOM_PASSWORD_PEPPER!);
+    const credential = base64url(decodeBase64(body.credential, 32, 32));
+    const expected = await credentialVerifier(credential, room.salt, this.env.ROOM_PASSWORD_PEPPER!);
     if (!await equalSecrets(expected, room.verifier)) throw new ApiError(401, "wrong_room_password");
+
     const ticket = randomToken();
     const token = await digest(ticket);
     this.getRoom(roomId, true);
     this.sql.exec("INSERT INTO access_tickets VALUES (?, ?, ?)", token, roomId, Date.now() + ACCESS_LIFETIME);
     this.sql.exec("DELETE FROM rate_limits WHERE bucket = ?", `access:${roomId}:${ip}`);
-    return json({ ticket, roomName: room.name });
+    return json({ ticket, roomName: room.name, keyNonce: entry.key_nonce, wrappedKey: entry.wrapped_key });
   }
 
   private async joinRoom(request: Request, roomId: string): Promise<Response> {

@@ -35,6 +35,8 @@ class ApiFailure implements Exception {
     'wrong_admin_password' => '管理员密码不正确。',
     'invalid_room_password' => '请输入有效的聊天室密码，创建时需至少 10 个字符。',
     'invalid_room_name' => '请输入 1 至 60 个字符的房间名称。',
+    'room_name_taken' => '已有同名聊天室，请换一个名称。',
+    'room_key_unavailable' => '无法读取房间的加密密钥，请联系房间管理员。',
     'invalid_nickname' => '请输入 1 至 24 个字符的有效用户名。',
     'nickname_taken' => '这个用户名正在使用，请换一个。',
     'room_closed' => '这个聊天室已关闭。',
@@ -100,13 +102,23 @@ class ChatApi {
     }
   }
 
-  Future<AccessGrant> access(String room, String password) async {
+  Future<RoomLookup> lookupRoom(String name) async {
+    final data = await _request('POST', '/rooms/lookup', body: {'name': name});
+    return RoomLookup(data['roomId'] as String, data['salt'] as String);
+  }
+
+  Future<AccessGrant> unlockRoom(String room, String credential) async {
     final data = await _request(
       'POST',
-      '/rooms/$room/access',
-      body: {'password': password},
+      '/rooms/$room/unlock',
+      body: {'credential': credential},
     );
-    return AccessGrant(data['ticket'] as String, data['roomName'] as String);
+    return AccessGrant(
+      data['ticket'] as String,
+      data['roomName'] as String,
+      data['keyNonce'] as String,
+      data['wrappedKey'] as String,
+    );
   }
 
   Future<MemberSession> join(
@@ -174,12 +186,12 @@ class ChatApi {
     return (data['rooms'] as List).cast<Json>().map(Room.fromJson).toList();
   }
 
-  Future<Room> createRoom(String token, String name, String password) async {
+  Future<Room> createRoom(String token, String name, Json entry) async {
     final data = await _request(
       'POST',
       '/admin/rooms',
       token: token,
-      body: {'name': name, 'password': password},
+      body: {'name': name, ...entry},
     );
     return Room.fromJson(data['room'] as Json);
   }

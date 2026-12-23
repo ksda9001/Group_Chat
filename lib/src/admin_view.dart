@@ -18,7 +18,6 @@ class AdminView extends StatefulWidget {
 
 class _AdminViewState extends State<AdminView> {
   final _password = TextEditingController();
-  final Map<String, Invitation> _invitations = {};
   String? _token;
   List<Room> _rooms = [];
   String? _error;
@@ -78,7 +77,6 @@ class _AdminViewState extends State<AdminView> {
         setState(() {
           _token = null;
           _rooms = [];
-          _invitations.clear();
         });
       }
     }
@@ -90,76 +88,69 @@ class _AdminViewState extends State<AdminView> {
       builder: (_) => const _CreateRoomDialog(),
     );
     if (details == null || !mounted) return;
-    Invitation? created;
+    Room? created;
     await _run(() async {
-      final key = RoomCrypto.randomString(32);
-      final room = await widget.api.createRoom(
-        _token!,
-        details.name,
+      final credentials = await RoomEntryCrypto.derive(
         details.password,
+        RoomCrypto.randomString(16),
       );
+      final entry = await credentials.wrap(RoomCrypto.randomString(32));
+      final room = await widget.api.createRoom(_token!, details.name, entry);
       if (!mounted) return;
-      created = Invitation(room.id, key);
-      setState(() {
-        _invitations[room.id] = created!;
-        _rooms = [room, ..._rooms];
-      });
+      created = room;
+      setState(() => _rooms = [room, ..._rooms]);
     });
-    if (created != null && mounted) await _showInvitation(created!);
+    if (created != null && mounted) {
+      await _showRoomDetails(created!, details.password);
+    }
   }
 
-  Future<void> _showInvitation(Invitation invitation) async {
-    final url = invitation.url(widget.api.base).toString();
-    await showDialog<void>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: const Text('分享聊天室邀请'),
-        content: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 430),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('请保存完整链接，并通过可信渠道单独发送房间密码。管理页面刷新后将无法找回链接中的密钥。'),
-              const SizedBox(height: 15),
-              Surface(
-                color: input,
-                padding: const EdgeInsets.all(13),
-                child: SelectableText(
-                  url,
-                  style: const TextStyle(color: accent, fontSize: 13),
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog),
-            child: const Text('完成'),
-          ),
-          FilledButton.icon(
-            onPressed: () async {
-              await Clipboard.setData(ClipboardData(text: url));
-              if (dialog.mounted) Navigator.pop(dialog);
-              if (mounted) {
-                ScaffoldMessenger.of(context)
-                    .showSnackBar(const SnackBar(content: Text('已复制完整邀请链接')));
-              }
-            },
-            icon: const Icon(Icons.copy_rounded, size: 18),
-            label: const Text('复制邀请链接'),
+  Future<void> _copy(String text, String label) async {
+    await Clipboard.setData(ClipboardData(text: text));
+    if (mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('已复制$label')));
+    }
+  }
+
+  Future<void> _showRoomDetails(Room room, String password) => showDialog<void>(
+    context: context,
+    builder: (dialog) => AlertDialog(
+      title: const Text('聊天室已就绪'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('把聊天室名称和密码发给访客。'),
+          const SizedBox(height: 12),
+          SelectableText(
+            room.name,
+            style: const TextStyle(color: accent, fontSize: 18),
           ),
         ],
       ),
-    );
-  }
+      actions: [
+        TextButton(
+          onPressed: () => _copy(room.name, '聊天室名称'),
+          child: const Text('复制名称'),
+        ),
+        TextButton(
+          onPressed: () => _copy(password, '聊天室密码'),
+          child: const Text('复制密码'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(dialog),
+          child: const Text('完成'),
+        ),
+      ],
+    ),
+  );
 
   Future<void> _changeStatus(Room room) async {
     if (room.open &&
         !await _confirm(
           '关闭聊天室？',
-          '「${room.name}」的当前用户将退出。重新开放后，可使用原邀请链接和密码加入。',
+          '「${room.name}」的当前用户将退出，重新开放后可再次加入。',
           '关闭房间',
         )) {
       return;
@@ -183,7 +174,7 @@ class _AdminViewState extends State<AdminView> {
   Future<void> _deleteRoom(Room room) async {
     if (!await _confirm(
           '删除聊天室？',
-          '「${room.name}」及其保存的聊天记录会被删除，原邀请随即失效。',
+          '「${room.name}」及其保存的聊天记录会被删除。',
           '删除房间',
           destructive: true,
         ) ||
@@ -195,7 +186,6 @@ class _AdminViewState extends State<AdminView> {
       if (!mounted) return;
       setState(() {
         _rooms = _rooms.where((item) => item.id != room.id).toList();
-        _invitations.remove(room.id);
       });
     });
   }
@@ -344,7 +334,7 @@ class _AdminViewState extends State<AdminView> {
                     style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
                   ),
                   SizedBox(height: 7),
-                  Text('创建一个房间来生成邀请链接。', style: TextStyle(color: muted)),
+                  Text('创建房间后，访客可用名称和密码加入。', style: TextStyle(color: muted)),
                 ],
               ),
             ),
@@ -386,14 +376,13 @@ class _AdminViewState extends State<AdminView> {
                   Wrap(
                     spacing: 8,
                     children: [
-                      if (_invitations.containsKey(room.id))
-                        TextButton.icon(
-                          onPressed: _busy
-                              ? null
-                              : () => _showInvitation(_invitations[room.id]!),
-                          icon: const Icon(Icons.link_rounded, size: 18),
-                          label: const Text('分享邀请'),
-                        ),
+                      TextButton.icon(
+                        onPressed: _busy
+                            ? null
+                            : () => _copy(room.name, '聊天室名称'),
+                        icon: const Icon(Icons.copy_rounded, size: 17),
+                        label: const Text('复制名称'),
+                      ),
                       TextButton.icon(
                         onPressed: _busy ? null : () => _changeStatus(room),
                         icon: Icon(

@@ -538,7 +538,7 @@ class _Bubble extends StatelessWidget {
                     ),
                     child: message.markdown == null
                         ? const Text(
-                            '无法使用此邀请链接解密这条消息',
+                            '无法解密这条消息',
                             style: TextStyle(color: danger),
                           )
                         : _RichText(message.markdown!),

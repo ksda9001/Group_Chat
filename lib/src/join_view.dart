@@ -3,49 +3,46 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'models.dart';
+import 'room_crypto.dart';
 import 'theme.dart';
 
 class JoinView extends StatefulWidget {
   const JoinView({
     super.key,
     required this.api,
-    required this.initialInvite,
+    this.initialRoomName,
     required this.onJoin,
   });
 
   final ChatApi api;
-  final Invitation? initialInvite;
-  final void Function(MemberSession, Invitation) onJoin;
+  final String? initialRoomName;
+  final void Function(MemberSession, String) onJoin;
 
   @override
   State<JoinView> createState() => _JoinViewState();
 }
 
 class _JoinViewState extends State<JoinView> {
-  late final _link = TextEditingController(
-    text: widget.initialInvite?.url(widget.api.base).toString() ?? '',
-  );
+  late final _roomName = TextEditingController(text: widget.initialRoomName);
   final _password = TextEditingController();
   final _nickname = TextEditingController();
-  Invitation? _verifiedInvitation;
-  AccessGrant? _grant;
+  ({String roomId, String roomKey, AccessGrant access})? _pending;
   String? _error;
   bool _working = false;
 
   Future<void> _submit() async {
     if (_working) return;
-    final grant = _grant;
-    final invitation =
-        _verifiedInvitation ?? Invitation.parse(_link.text, widget.api.base);
-    if (invitation == null) {
-      setState(() => _error = '请输入本站生成的完整邀请链接。');
+    final pending = _pending;
+    if (pending == null && _roomName.text.trim().isEmpty) {
+      setState(() => _error = '请输入聊天室名称。');
       return;
     }
-    if (grant == null && _password.text.isEmpty) {
-      setState(() => _error = '请输入聊天室密码。');
+    if (pending == null &&
+        (_password.text.isEmpty || _password.text.runes.length > 128)) {
+      setState(() => _error = '请输入有效的聊天室密码。');
       return;
     }
-    if (grant != null && _nickname.text.trim().isEmpty) {
+    if (pending != null && _nickname.text.trim().isEmpty) {
       setState(() => _error = '请输入你的用户名。');
       return;
     }
@@ -54,50 +51,49 @@ class _JoinViewState extends State<JoinView> {
       _error = null;
     });
     try {
-      if (grant == null) {
-        final access = await widget.api.access(
-          invitation.roomId,
-          _password.text,
+      if (pending == null) {
+        final password = _password.text;
+        final room = await widget.api.lookupRoom(_roomName.text);
+        final credentials = await RoomEntryCrypto.derive(password, room.salt);
+        final access = await widget.api.unlockRoom(
+          room.id,
+          credentials.credential,
         );
+        final roomKey = await credentials.unwrap(access);
         if (!mounted) return;
         _password.clear();
-        setState(() {
-          _grant = access;
-          _verifiedInvitation = invitation;
-        });
+        setState(
+          () => _pending = (roomId: room.id, roomKey: roomKey, access: access),
+        );
       } else {
         final session = await widget.api.join(
-          invitation.roomId,
-          grant.ticket,
+          pending.roomId,
+          pending.access.ticket,
           _nickname.text,
         );
         if (!mounted) return;
         _nickname.clear();
-        widget.onJoin(session, invitation);
+        widget.onJoin(session, pending.roomKey);
       }
     } on ApiFailure catch (error) {
       if (!mounted) return;
       setState(() {
         _error = error.text;
-        if (error.code == 'access_expired' || error.endsRoom) {
-          _grant = null;
-          _verifiedInvitation = null;
-        }
+        if (error.code == 'access_expired' || error.endsRoom) _pending = null;
       });
     } finally {
       if (mounted) setState(() => _working = false);
     }
   }
 
-  void _changeInvitation() => setState(() {
-    _grant = null;
-    _verifiedInvitation = null;
+  void _changeRoom() => setState(() {
+    _pending = null;
     _error = null;
   });
 
   @override
   void dispose() {
-    _link.dispose();
+    _roomName.dispose();
     _password.dispose();
     _nickname.dispose();
     super.dispose();
@@ -141,10 +137,7 @@ class _JoinViewState extends State<JoinView> {
   );
 
   Widget _joinCard() {
-    final grant = _grant;
-    final fromLink =
-        widget.initialInvite != null &&
-        _link.text == widget.initialInvite!.url(widget.api.base).toString();
+    final grant = _pending?.access;
     return Surface(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -174,23 +167,22 @@ class _JoinViewState extends State<JoinView> {
           const SizedBox(height: 9),
           Text(
             grant == null
-                ? (fromLink ? '邀请链接已识别，输入密码后继续。' : '粘贴邀请链接，并输入房间创建者提供的密码。')
+                ? '输入聊天室名称和房间创建者提供的密码。'
                 : '你即将加入「${grant.roomName}」。房间内的人会看到这个名字。',
             style: const TextStyle(color: muted, height: 1.55),
           ),
           const SizedBox(height: 23),
           if (grant == null) ...[
             TextField(
-              controller: _link,
+              controller: _roomName,
               enabled: !_working,
-              keyboardType: TextInputType.url,
               textInputAction: TextInputAction.next,
               autocorrect: false,
               enableSuggestions: false,
               decoration: const InputDecoration(
-                labelText: '邀请链接',
-                hintText: '粘贴完整链接',
-                prefixIcon: Icon(Icons.link_rounded, size: 21),
+                labelText: '聊天室名称',
+                hintText: '输入房间名称',
+                prefixIcon: Icon(Icons.forum_outlined, size: 21),
               ),
             ),
             const SizedBox(height: 14),
@@ -234,7 +226,7 @@ class _JoinViewState extends State<JoinView> {
           ),
           if (grant != null)
             TextButton(
-              onPressed: _working ? null : _changeInvitation,
+              onPressed: _working ? null : _changeRoom,
               child: const Text('返回密码验证'),
             ),
         ],
@@ -326,7 +318,7 @@ class _Intro extends StatelessWidget {
               ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 280),
                 child: const Text(
-                  '凭邀请链接和密码进入。选择一个用户名，即可开始对话。',
+                  '输入聊天室名称和密码。选择一个用户名，即可开始对话。',
                   style: TextStyle(color: muted, height: 1.6),
                 ),
               ),

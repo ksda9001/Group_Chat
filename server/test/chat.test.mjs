@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
-import { randomBytes } from "node:crypto";
+import { hkdfSync, pbkdf2Sync, randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
 
-const adminPassword = "integration-test-admin-only";
+const adminPassword = "test-admin";
 const roomPassword = "integration-test-room-only";
 const worker = new URL("../node_modules/wrangler/bin/wrangler.js", import.meta.url);
 const scratch = new URL("../.wrangler/", import.meta.url);
@@ -87,21 +87,49 @@ test("password, usernames, encrypted delivery, and room lifecycle", { timeout: 9
     body: { password: "incorrect" }, status: 401,
   })).error, "wrong_admin_password");
   const { token } = await request("POST", "/admin/login", { body: { password: adminPassword } });
-  const { room } = await request("POST", "/admin/rooms", {
-    token, body: { name: "小组会议", password: roomPassword }, status: 201,
+  const salt = randomBytes(16);
+  const encode = bytes => Buffer.from(bytes).toString("base64url");
+  const encoder = new TextEncoder();
+  function keys(password) {
+    const master = pbkdf2Sync(password, salt, 600_000, 32, "sha256");
+    return Buffer.from(hkdfSync("sha256", master, "", "group-chat/room-credentials/v2", 64));
+  }
+  const derived = keys(roomPassword);
+  const roomKey = randomBytes(32);
+  const wrap = { name: "AES-GCM", iv: randomBytes(12), additionalData: encoder.encode(`group-chat/room-key/v2/${encode(salt)}`) };
+  const wrappingKey = await crypto.subtle.importKey("raw", derived.subarray(32), "AES-GCM", false, ["encrypt", "decrypt"]);
+  const settings = {
+    name: "小组会议 Ａ", salt: encode(salt), credential: encode(derived.subarray(0, 32)),
+    keyNonce: encode(wrap.iv), wrappedKey: encode(await crypto.subtle.encrypt(wrap, wrappingKey, roomKey)),
+  };
+  const { room } = await request("POST", "/admin/rooms", { token, body: settings, status: 201 });
+  const duplicate = await request("POST", "/admin/rooms", {
+    token, body: { ...settings, name: " 小组会议 a " }, status: 409,
   });
+  assert.equal(duplicate.error, "room_name_taken");
   const path = `/rooms/${room.id}`;
-  const access = password => request("POST", `${path}/access`, { body: { password } });
+  const lookup = (status = 200) => request("POST", "/rooms/lookup", {
+    body: { name: " 小组会议 a " }, status,
+  });
+  assert.deepEqual(await lookup(), { roomId: room.id, salt: settings.salt });
+  const access = (credential = settings.credential, status = 200) => request("POST", `${path}/unlock`, {
+    body: { credential }, status,
+  });
   const join = (access, nickname, status = 201) => request("POST", `${path}/join`, {
     body: { ticket: access.ticket, nickname }, status,
   });
 
-  assert.equal((await request("POST", `${path}/access`, { body: { password: "wrong" }, status: 401 })).error, "wrong_room_password");
-  const aliceAccess = await access(roomPassword);
-  assert.equal(aliceAccess.roomName, "小组会议");
+  assert.equal((await access(encode(keys("wrong").subarray(0, 32)), 401)).error, "wrong_room_password");
+  const aliceAccess = await access();
+  assert.equal(aliceAccess.roomName, "小组会议 A");
+  const unlockedKey = await crypto.subtle.decrypt(
+    { ...wrap, iv: Buffer.from(aliceAccess.keyNonce, "base64url") },
+    wrappingKey, Buffer.from(aliceAccess.wrappedKey, "base64url"),
+  );
+  assert.deepEqual(Buffer.from(unlockedKey), roomKey);
   const alice = await join(aliceAccess, "Alice");
   assert.equal((await join(aliceAccess, "Copied ticket", 401)).error, "access_expired");
-  const bobAccess = await access(roomPassword);
+  const bobAccess = await access();
   assert.equal((await join(bobAccess, "ＡＬＩＣＥ", 409)).error, "nickname_taken");
   const bob = await join(bobAccess, "小周");
   const aliceTicket = await request("POST", `${path}/socket-ticket`, { token: alice.token });
@@ -112,11 +140,10 @@ test("password, usernames, encrypted delivery, and room lifecycle", { timeout: 9
   await bobSocket.find(event => event.type === "snapshot");
   await aliceSocket.find(event => event.type === "presence" && event.count === 2);
 
-  const key = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  const key = await crypto.subtle.importKey("raw", unlockedKey, "AES-GCM", false, ["encrypt", "decrypt"]);
   const plaintext = "**你好，小周！** 🎉";
   const id = randomBytes(16).toString("base64url");
   const nonce = randomBytes(12);
-  const encoder = new TextEncoder();
   const encryption = {
     name: "AES-GCM", iv: nonce,
     additionalData: encoder.encode(`group-chat/v1/${room.id}/${alice.memberId}/${id}`),
@@ -136,16 +163,16 @@ test("password, usernames, encrypted delivery, and room lifecycle", { timeout: 9
   assert.deepEqual(inventory.rooms.map(row => [row.id, row.messageCount]), [[room.id, 1]]);
   await request("PATCH", `/admin/rooms/${room.id}`, { token, body: { status: "closed" } });
   await bobSocket.find(event => event.type === "room_closed");
-  assert.equal((await request("POST", `${path}/access`, { body: { password: roomPassword }, status: 409 })).error, "room_closed");
+  assert.equal((await lookup(409)).error, "room_closed");
 
   await request("PATCH", `/admin/rooms/${room.id}`, { token, body: { status: "open" } });
   assert.equal((await request("POST", `${path}/socket-ticket`, { token: alice.token, status: 401 })).error, "session_expired");
-  const reopened = await join(await access(roomPassword), "Alice");
+  const reopened = await join(await access(), "Alice");
   const current = await request("POST", `${path}/socket-ticket`, { token: reopened.token });
   const reopenedSocket = socketEvents(base, room.id, current.ticket);
   assert.equal((await reopenedSocket.find(event => event.type === "snapshot")).messages[0].ciphertext, envelope.ciphertext);
   await request("DELETE", `/admin/rooms/${room.id}`, { token });
   await reopenedSocket.find(event => event.type === "room_deleted");
   assert.deepEqual((await request("GET", "/admin/rooms", { token })).rooms, []);
-  assert.equal((await request("POST", `${path}/access`, { body: { password: roomPassword }, status: 404 })).error, "room_not_found");
+  assert.equal((await lookup(404)).error, "room_not_found");
 });

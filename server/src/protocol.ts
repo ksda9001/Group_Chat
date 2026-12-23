@@ -111,14 +111,13 @@ export async function equalSecrets(value: string, expected: string): Promise<boo
   return crypto.subtle.timingSafeEqual(hashes[0], hashes[1]);
 }
 
-export async function passwordVerifier(password: string, salt: Uint8Array<ArrayBuffer>, pepper: string): Promise<string> {
-  const pepperKey = await crypto.subtle.importKey("raw", encoder.encode(pepper), {
+async function peppered(value: string, pepper: string): Promise<ArrayBuffer> {
+  const key = await crypto.subtle.importKey("raw", encoder.encode(pepper), {
     name: "HMAC", hash: "SHA-256",
   }, false, ["sign"]);
-  const secret = await crypto.subtle.sign("HMAC", pepperKey, encoder.encode(password));
-  const key = await crypto.subtle.importKey("raw", secret, "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits({
-    name: "PBKDF2", hash: "SHA-256", salt, iterations: 100_000,
-  }, key, 256);
-  return base64url(bits);
+  return crypto.subtle.sign("HMAC", key, encoder.encode(value));
+}
+
+export async function credentialVerifier(credential: string, salt: string, pepper: string): Promise<string> {
+  return base64url(await peppered(`group-chat/entry/v2/${salt}/${credential}`, pepper));
 }
