@@ -217,6 +217,7 @@ class _ChatViewState extends State<ChatView> {
     final strings = context.strings;
     final finished = _chat.phase == ConnectionPhase.ended;
     final items = _chat.messages;
+    final currentNickname = _chat.member.nickname.toLowerCase();
     return LayoutBuilder(
       builder: (context, constraints) {
         final wide = constraints.maxWidth >= 640;
@@ -243,8 +244,11 @@ class _ChatViewState extends State<ChatView> {
                       itemCount: items.length,
                       itemBuilder: (context, index) {
                         final item = items[index];
+                        // Rejoining with the same nickname creates a new member ID.
                         final own =
-                            item.stored.memberId == _chat.member.memberId;
+                            item.stored.memberId == _chat.member.memberId ||
+                            item.stored.nickname.toLowerCase() ==
+                                currentNickname;
                         return _ChatColumn(
                           key: ValueKey(item.stored.envelope.id),
                           child: _Bubble(message: item, own: own),
