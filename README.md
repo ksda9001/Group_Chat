@@ -12,7 +12,7 @@ Flutter 网页、Android 和 iOS 共用一套界面与协议。后端使用 Clou
 
 ## 部署到 Cloudflare
 
-需要 Flutter 3.50.4 或兼容的新版本、Node.js 22 或更高版本，以及可部署 Workers 和 Durable Objects 的 Cloudflare 账号。Web 静态文件由同一个 Worker 提供，API 使用相同域名。
+需要 Flutter 3.50.4 或兼容的新版本、Node.js 22.19 或更高版本，以及可部署 Workers 和 Durable Objects 的 Cloudflare 账号。Web 静态文件由同一个 Worker 提供，API 使用相同域名。
 
 在仓库根目录执行：
 
