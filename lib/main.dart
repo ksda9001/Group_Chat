@@ -17,7 +17,7 @@ import 'src/public_board_join_view.dart';
 import 'src/server_setup.dart';
 import 'src/theme.dart';
 
-const _nativeAppName = 'Message';
+const _appName = 'Message';
 
 void main() {
   final base = serverBase();
@@ -77,8 +77,7 @@ class _GroupChatAppState extends State<GroupChatApp> {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-    onGenerateTitle: (context) =>
-        kIsWeb ? context.strings.appTitle : _nativeAppName,
+    title: _appName,
     localizationsDelegates: AppLocalizations.localizationsDelegates,
     supportedLocales: AppLocalizations.supportedLocales,
     localeListResolutionCallback: (preferred, supported) {
@@ -390,9 +389,9 @@ class _Brand extends StatelessWidget {
         filled: true,
       ),
       const SizedBox(width: 10),
-      Text(
-        kIsWeb ? context.strings.appName : _nativeAppName,
-        style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700),
+      const Text(
+        _appName,
+        style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700),
       ),
     ],
   );

@@ -1,7 +1,5 @@
 {
   "@@locale": "en",
-  "appName": "Miyu",
-  "appTitle": "Miyu · Encrypted Chat",
   "publicBoard": "Public board",
   "publicBoardHint": "Enter a username to join. Messages are visible to all visitors.",
   "publicVisibility": "Public messages",
@@ -94,7 +92,7 @@
   "createRoomValidation": "Enter a room name and a password of 10 to 128 characters.",
   "generatePassword": "Generate password",
   "connectServer": "Connect to a chat server",
-  "connectServerHint": "Enter the address of your Miyu site. You can change it later in Settings.",
+  "connectServerHint": "Enter the address of your Message site. You can change it later in Settings.",
   "serverAddress": "Server address",
   "serverAddressInvalid": "Enter an HTTPS site address, such as https://chat.example.com.",
   "continueSetup": "Continue",

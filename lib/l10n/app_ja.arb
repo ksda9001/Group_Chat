@@ -1,7 +1,5 @@
 {
   "@@locale": "ja",
-  "appName": "密語",
-  "appTitle": "密語 · 暗号化チャット",
   "publicBoard": "公開掲示板",
   "publicBoardHint": "ユーザー名を入力して参加できます。書き込みは誰でも閲覧できます。",
   "publicVisibility": "公開メッセージ",
@@ -94,7 +92,7 @@
   "createRoomValidation": "ルーム名と10〜128文字のパスワードを入力してください。",
   "generatePassword": "パスワードを生成",
   "connectServer": "チャットサーバーに接続",
-  "connectServerHint": "密語のサイトアドレスを入力してください。設定から変更できます。",
+  "connectServerHint": "Message のサイトアドレスを入力してください。設定から変更できます。",
   "serverAddress": "サーバーアドレス",
   "serverAddressInvalid": "https://chat.example.com のような HTTPS のサイトアドレスを入力してください。",
   "continueSetup": "続ける",

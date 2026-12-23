@@ -1,7 +1,5 @@
 {
   "@@locale": "zh",
-  "appName": "密语",
-  "appTitle": "密语 · 加密聊天室",
   "publicBoard": "公共留言板",
   "publicBoardHint": "填写用户名即可加入，留言对所有访客可见。",
   "publicVisibility": "留言公开可见",
@@ -156,7 +154,7 @@
   "createRoomValidation": "请输入房间名称和 10 至 128 个字符的密码。",
   "generatePassword": "生成随机密码",
   "connectServer": "连接聊天室服务器",
-  "connectServerHint": "填写已部署的密语网站地址。之后可在设置中更换。",
+  "connectServerHint": "填写已部署的 Message 网站地址。之后可在设置中更换。",
   "serverAddress": "服务器地址",
   "serverAddressInvalid": "请输入部署后的 HTTPS 站点地址，例如 https://chat.example.com。",
   "continueSetup": "继续",

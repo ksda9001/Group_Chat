@@ -1,4 +1,4 @@
-# 密语 · Group Chat
+# Message
 
 Flutter 网页、Android 和 iOS 共用一套界面与协议。后端使用 Cloudflare Workers 和支持 SQLite、WebSocket 的 Durable Object。
 
