@@ -1,11 +1,14 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
 
+import '../l10n/strings.dart';
 import 'api.dart';
 import 'models.dart';
 import 'room_crypto.dart';
 import 'theme.dart';
+import 'ui_errors.dart';
 
 class AdminView extends StatefulWidget {
   const AdminView({super.key, required this.api});
@@ -20,7 +23,7 @@ class _AdminViewState extends State<AdminView> {
   final _password = TextEditingController();
   String? _token;
   List<Room> _rooms = [];
-  String? _error;
+  ApiFailure? _error;
   bool _busy = false;
 
   @override
@@ -44,7 +47,7 @@ class _AdminViewState extends State<AdminView> {
           _token = null;
           _rooms = [];
         }
-        _error = error.text;
+        _error = error;
       });
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -53,7 +56,7 @@ class _AdminViewState extends State<AdminView> {
 
   Future<void> _login() => _run(() async {
     if (_password.text.isEmpty) {
-      setState(() => _error = '请输入管理员密码。');
+      setState(() => _error = const ApiFailure('enter_admin_password'));
       return;
     }
     final token = await widget.api.adminLogin(_password.text);
@@ -105,23 +108,29 @@ class _AdminViewState extends State<AdminView> {
     }
   }
 
-  Future<void> _copy(String text, String label) async {
+  Future<void> _copy(String text, {bool password = false}) async {
     await Clipboard.setData(ClipboardData(text: text));
     if (mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('已复制$label')));
+      final strings = context.strings;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            password ? strings.roomPasswordCopied : strings.roomNameCopied,
+          ),
+        ),
+      );
     }
   }
 
   Future<void> _showRoomDetails(Room room, String password) => showDialog<void>(
     context: context,
     builder: (dialog) => AlertDialog(
-      title: const Text('聊天室已就绪'),
+      title: Text(dialog.strings.roomReady),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('把聊天室名称和密码发给访客。'),
+          Text(dialog.strings.shareRoomDetails),
           const SizedBox(height: 12),
           SelectableText(
             room.name,
@@ -131,27 +140,28 @@ class _AdminViewState extends State<AdminView> {
       ),
       actions: [
         TextButton(
-          onPressed: () => _copy(room.name, '聊天室名称'),
-          child: const Text('复制名称'),
+          onPressed: () => _copy(room.name),
+          child: Text(dialog.strings.copyName),
         ),
         TextButton(
-          onPressed: () => _copy(password, '聊天室密码'),
-          child: const Text('复制密码'),
+          onPressed: () => _copy(password, password: true),
+          child: Text(dialog.strings.copyPassword),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(dialog),
-          child: const Text('完成'),
+          child: Text(dialog.strings.done),
         ),
       ],
     ),
   );
 
   Future<void> _changeStatus(Room room) async {
+    final strings = context.strings;
     if (room.open &&
         !await _confirm(
-          '关闭聊天室？',
-          '「${room.name}」的当前用户将退出，重新开放后可再次加入。',
-          '关闭房间',
+          strings.closeRoomTitle,
+          strings.closeRoomDescription(room.name),
+          strings.closeRoom,
         )) {
       return;
     }
@@ -172,10 +182,11 @@ class _AdminViewState extends State<AdminView> {
   }
 
   Future<void> _deleteRoom(Room room) async {
+    final strings = context.strings;
     if (!await _confirm(
-          '删除聊天室？',
-          '「${room.name}」及其保存的聊天记录会被删除。',
-          '删除房间',
+          strings.deleteRoomTitle,
+          strings.deleteRoomDescription(room.name),
+          strings.deleteRoom,
           destructive: true,
         ) ||
         !mounted) {
@@ -204,7 +215,7 @@ class _AdminViewState extends State<AdminView> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
-              child: const Text('取消'),
+              child: Text(context.strings.cancel),
             ),
             FilledButton(
               style: destructive
@@ -253,50 +264,54 @@ class _AdminViewState extends State<AdminView> {
     );
   }
 
-  Widget _loginCard() => Surface(
-    shadow: true,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const Align(
-          alignment: Alignment.centerLeft,
-          child: Mark(Icons.admin_panel_settings_outlined, size: 44),
-        ),
-        const SizedBox(height: 22),
-        const Text(
-          '管理员登录',
-          style: TextStyle(
-            fontSize: 30,
-            fontWeight: FontWeight.w700,
-            letterSpacing: -.5,
+  Widget _loginCard() {
+    final strings = context.strings;
+    return Surface(
+      shadow: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Align(
+            alignment: Alignment.centerLeft,
+            child: Mark(Icons.admin_panel_settings_outlined, size: 44),
           ),
-        ),
-        const SizedBox(height: 8),
-        const Text('登录后可创建、关闭或删除聊天室。', style: TextStyle(color: muted)),
-        const SizedBox(height: 24),
-        PasswordInput(
-          controller: _password,
-          label: '管理员密码',
-          enabled: !_busy,
-          onSubmit: _login,
-        ),
-        if (_error != null) ...[
-          const SizedBox(height: 13),
-          Notice(_error!, error: true),
+          const SizedBox(height: 22),
+          Text(
+            strings.adminSignIn,
+            style: const TextStyle(
+              fontSize: 30,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -.5,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(strings.adminSignInHint, style: const TextStyle(color: muted)),
+          const SizedBox(height: 24),
+          PasswordInput(
+            controller: _password,
+            label: strings.adminPassword,
+            enabled: !_busy,
+            onSubmit: _login,
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 13),
+            Notice(_error!.message(strings), error: true),
+          ],
+          const SizedBox(height: 19),
+          FilledButton.icon(
+            onPressed: _busy ? null : _login,
+            icon: _busy
+                ? const ActionProgress()
+                : const Icon(Icons.login_rounded, size: 19),
+            label: Text(strings.signInAdmin),
+          ),
         ],
-        const SizedBox(height: 19),
-        FilledButton.icon(
-          onPressed: _busy ? null : _login,
-          icon: _busy
-              ? const ActionProgress()
-              : const Icon(Icons.login_rounded, size: 19),
-          label: const Text('登录管理后台'),
-        ),
-      ],
-    ),
-  );
+      ),
+    );
+  }
 
   Widget _dashboard(String token, {required bool wide}) {
+    final strings = context.strings;
     final open = _rooms.where((room) => room.open).length;
     final actions = Wrap(
       spacing: 8,
@@ -306,23 +321,23 @@ class _AdminViewState extends State<AdminView> {
         FilledButton.icon(
           onPressed: _busy ? null : _createRoom,
           icon: const Icon(Icons.add_rounded, size: 19),
-          label: const Text('创建聊天室'),
+          label: Text(strings.createRoom),
         ),
         OutlinedButton.icon(
           onPressed: _busy ? null : () => _run(() => _refreshRooms(token)),
           icon: const Icon(Icons.refresh_rounded, size: 17),
-          label: const Text('刷新'),
+          label: Text(strings.refreshRooms),
         ),
         TextButton.icon(
           onPressed: _busy ? null : _logout,
           icon: const Icon(Icons.logout_rounded, size: 17),
-          label: const Text('退出管理'),
+          label: Text(strings.signOutAdmin),
         ),
       ],
     );
-    const heading = Text(
-      '房间管理',
-      style: TextStyle(
+    final heading = Text(
+      strings.roomManagement,
+      style: const TextStyle(
         fontSize: 34,
         fontWeight: FontWeight.w700,
         letterSpacing: -.75,
@@ -335,7 +350,7 @@ class _AdminViewState extends State<AdminView> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              const Expanded(child: heading),
+              Expanded(child: heading),
               actions,
             ],
           )
@@ -350,7 +365,7 @@ class _AdminViewState extends State<AdminView> {
           const SizedBox(height: 8),
         ],
         if (_error != null) ...[
-          Notice(_error!, error: true),
+          Notice(_error!.message(strings), error: true),
           const SizedBox(height: 14),
         ],
         Wrap(
@@ -358,39 +373,45 @@ class _AdminViewState extends State<AdminView> {
           runSpacing: 8,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            const Padding(
-              padding: EdgeInsets.only(right: 4),
+            Padding(
+              padding: const EdgeInsets.only(right: 4),
               child: Text(
-                '房间列表',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                strings.roomList,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
-            _RoomStatus('开放中 $open', open: true),
-            _RoomStatus('已关闭 ${_rooms.length - open}', open: false),
+            _RoomStatus(strings.openRoomCount(open), open: true),
+            _RoomStatus(
+              strings.closedRoomCount(_rooms.length - open),
+              open: false,
+            ),
           ],
         ),
         const SizedBox(height: 12),
         if (_rooms.isEmpty)
-          const Surface(
+          Surface(
             child: Row(
               children: [
-                Mark(Icons.forum_outlined, size: 47),
-                SizedBox(width: 15),
+                const Mark(Icons.forum_outlined, size: 47),
+                const SizedBox(width: 15),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '还没有聊天室',
-                        style: TextStyle(
+                        strings.noRooms,
+                        style: const TextStyle(
                           fontSize: 19,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
-                      SizedBox(height: 5),
+                      const SizedBox(height: 5),
                       Text(
-                        '创建房间后，访客可用名称和密码加入。',
-                        style: TextStyle(color: muted),
+                        strings.noRoomsHint,
+                        style: const TextStyle(color: muted),
                       ),
                     ],
                   ),
@@ -418,93 +439,102 @@ class _AdminViewState extends State<AdminView> {
     );
   }
 
-  Widget _roomRow(Room room) => Padding(
-    padding: const EdgeInsets.fromLTRB(17, 13, 16, 13),
-    child: LayoutBuilder(
-      builder: (context, constraints) {
-        final info = Row(
-          children: [
-            const Mark(Icons.forum_outlined, size: 40),
-            const SizedBox(width: 11),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(
-                        room.name,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w700,
+  Widget _roomRow(Room room) {
+    final strings = context.strings;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(17, 13, 16, 13),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final info = Row(
+            children: [
+              const Mark(Icons.forum_outlined, size: 40),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          room.name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
-                      ),
-                      _RoomStatus(room.open ? '开放中' : '已关闭', open: room.open),
-                    ],
-                  ),
-                  const SizedBox(height: 5),
-                  Text(
-                    '${room.messageCount} 条加密消息 · ${_date(room.createdAt)}',
-                    style: const TextStyle(
-                      color: muted,
-                      fontSize: 13,
-                      fontFamily: 'Geist Mono',
+                        _RoomStatus(
+                          room.open
+                              ? strings.roomStatusOpen
+                              : strings.roomStatusClosed,
+                          open: room.open,
+                        ),
+                      ],
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 5),
+                    Text(
+                      strings.roomMetadata(
+                        room.messageCount,
+                        DateFormat.yMMMd(strings.localeName)
+                            .format(room.createdAt),
+                      ),
+                      style: const TextStyle(
+                        color: muted,
+                        fontSize: 13,
+                        fontFamily: 'Geist Mono',
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
-        );
-        final actions = Wrap(
-          spacing: 3,
-          children: [
-            TextButton.icon(
-              onPressed: _busy ? null : () => _copy(room.name, '聊天室名称'),
-              icon: const Icon(Icons.copy_rounded, size: 17),
-              label: const Text('复制名称'),
-            ),
-            TextButton.icon(
-              onPressed: _busy ? null : () => _changeStatus(room),
-              icon: Icon(
-                room.open
-                    ? Icons.lock_outline_rounded
-                    : Icons.lock_open_rounded,
-                size: 17,
+            ],
+          );
+          final actions = Wrap(
+            spacing: 3,
+            children: [
+              TextButton.icon(
+                onPressed: _busy ? null : () => _copy(room.name),
+                icon: const Icon(Icons.copy_rounded, size: 17),
+                label: Text(strings.copyName),
               ),
-              label: Text(room.open ? '关闭房间' : '重新开放'),
-            ),
-            TextButton.icon(
-              onPressed: _busy ? null : () => _deleteRoom(room),
-              style: TextButton.styleFrom(foregroundColor: danger),
-              icon: const Icon(Icons.delete_outline_rounded, size: 18),
-              label: const Text('删除房间'),
-            ),
-          ],
-        );
-        return constraints.maxWidth >= 660
-            ? Row(
-                children: [
-                  Expanded(child: info),
-                  const SizedBox(width: 10),
-                  actions,
-                ],
-              )
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [info, const SizedBox(height: 7), actions],
-              );
-      },
-    ),
-  );
-
-  String _date(DateTime value) =>
-      '${value.year} 年 ${value.month} 月 ${value.day} 日';
+              TextButton.icon(
+                onPressed: _busy ? null : () => _changeStatus(room),
+                icon: Icon(
+                  room.open
+                      ? Icons.lock_outline_rounded
+                      : Icons.lock_open_rounded,
+                  size: 17,
+                ),
+                label: Text(room.open ? strings.closeRoom : strings.reopenRoom),
+              ),
+              TextButton.icon(
+                onPressed: _busy ? null : () => _deleteRoom(room),
+                style: TextButton.styleFrom(foregroundColor: danger),
+                icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                label: Text(strings.deleteRoom),
+              ),
+            ],
+          );
+          return constraints.maxWidth >= 660
+              ? Row(
+                  children: [
+                    Expanded(child: info),
+                    const SizedBox(width: 10),
+                    actions,
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [info, const SizedBox(height: 7), actions],
+                );
+        },
+      ),
+    );
+  }
 }
 
 class _RoomStatus extends StatelessWidget {
@@ -545,14 +575,14 @@ class _CreateRoomDialog extends StatefulWidget {
 class _CreateRoomDialogState extends State<_CreateRoomDialog> {
   final _name = TextEditingController();
   final _password = TextEditingController();
-  String? _error;
+  ApiFailure? _error;
 
   void _submit() {
     if (_name.text.trim().isEmpty ||
         _password.text.trim().isEmpty ||
         _password.text.runes.length < 10 ||
         _password.text.runes.length > 128) {
-      setState(() => _error = '请输入房间名称和 10 至 128 个字符的密码。');
+      setState(() => _error = const ApiFailure('create_room_validation'));
       return;
     }
     Navigator.pop(context, (name: _name.text, password: _password.text));
@@ -566,45 +596,48 @@ class _CreateRoomDialogState extends State<_CreateRoomDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('创建聊天室'),
-    scrollable: true,
-    content: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 400),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          FieldLabel(
-            '房间名称',
-            child: TextField(
-              controller: _name,
-              autofocus: true,
-              maxLength: 60,
-              textInputAction: TextInputAction.next,
+  Widget build(BuildContext context) {
+    final strings = context.strings;
+    return AlertDialog(
+      title: Text(strings.createRoom),
+      scrollable: true,
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 400),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            FieldLabel(
+              strings.roomName,
+              child: TextField(
+                controller: _name,
+                autofocus: true,
+                maxLength: 60,
+                textInputAction: TextInputAction.next,
+              ),
             ),
-          ),
-          const SizedBox(height: 11),
-          PasswordInput(
-            controller: _password,
-            label: '聊天室密码',
-            onSubmit: _submit,
-          ),
-          TextButton.icon(
-            onPressed: () => _password.text = RoomCrypto.randomString(15),
-            icon: const Icon(Icons.auto_awesome_rounded, size: 17),
-            label: const Text('生成随机密码'),
-          ),
-          if (_error != null) Notice(_error!, error: true),
-        ],
+            const SizedBox(height: 11),
+            PasswordInput(
+              controller: _password,
+              label: strings.roomPassword,
+              onSubmit: _submit,
+            ),
+            TextButton.icon(
+              onPressed: () => _password.text = RoomCrypto.randomString(15),
+              icon: const Icon(Icons.auto_awesome_rounded, size: 17),
+              label: Text(strings.generatePassword),
+            ),
+            if (_error != null) Notice(_error!.message(strings), error: true),
+          ],
+        ),
       ),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('取消'),
-      ),
-      FilledButton(onPressed: _submit, child: const Text('创建房间')),
-    ],
-  );
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(context.strings.cancel),
+        ),
+        FilledButton(onPressed: _submit, child: Text(strings.createRoom)),
+      ],
+    );
+  }
 }

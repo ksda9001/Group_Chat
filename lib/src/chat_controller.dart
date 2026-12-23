@@ -21,7 +21,7 @@ class ChatController extends ChangeNotifier {
   final RoomCrypto _crypto;
   final Map<String, ChatMessage> _messages = {};
   ConnectionPhase phase = ConnectionPhase.connecting;
-  String? endedMessage;
+  ApiFailure? endedFailure;
   int online = 0;
   bool syncing = true;
 
@@ -191,7 +191,7 @@ class ChatController extends ChangeNotifier {
     phase = ConnectionPhase.ended;
     syncing = false;
     online = 0;
-    endedMessage = ApiFailure(code).text;
+    endedFailure = ApiFailure(code);
     notifyListeners();
   }
 

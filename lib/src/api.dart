@@ -30,27 +30,6 @@ class ApiFailure implements Exception {
 
   final String code;
 
-  String get text => switch (code) {
-    'wrong_room_password' => '聊天室密码不正确。',
-    'wrong_admin_password' => '管理员密码不正确。',
-    'invalid_room_password' => '请输入有效的聊天室密码，创建时需至少 10 个字符。',
-    'invalid_room_name' => '请输入 1 至 60 个字符的房间名称。',
-    'room_name_taken' => '已有同名聊天室，请换一个名称。',
-    'room_key_unavailable' => '无法读取房间的加密密钥，请联系房间管理员。',
-    'invalid_nickname' => '请输入 1 至 24 个字符的有效用户名。',
-    'nickname_taken' => '这个用户名正在使用，请换一个。',
-    'room_closed' => '这个聊天室已关闭。',
-    'room_deleted' || 'room_not_found' => '这个聊天室已不存在。',
-    'rate_limited' => '操作太频繁，请稍后再试。',
-    'server_not_configured' => '服务器还未完成配置。',
-    'session_expired' => '会话已过期，请重新进入。',
-    'access_expired' => '验证已过期，请重新输入密码。',
-    'socket_replaced' => '连接已更新，正在重连。',
-    'message_too_long' => '消息过长，请缩短后重试。',
-    'network' => '网络连接失败，请稍后重试。',
-    _ => '暂时无法完成操作，请稍后重试。',
-  };
-
   bool get endsRoom => const {
     'room_closed',
     'room_deleted',
@@ -59,7 +38,7 @@ class ApiFailure implements Exception {
   }.contains(code);
 
   @override
-  String toString() => text;
+  String toString() => 'ApiFailure($code)';
 }
 
 class ChatApi {

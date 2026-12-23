@@ -1,10 +1,12 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import '../l10n/strings.dart';
 import 'api.dart';
 import 'models.dart';
 import 'room_crypto.dart';
 import 'theme.dart';
+import 'ui_errors.dart';
 
 class JoinView extends StatefulWidget {
   const JoinView({
@@ -27,23 +29,23 @@ class _JoinViewState extends State<JoinView> {
   final _password = TextEditingController();
   final _nickname = TextEditingController();
   ({String roomId, String roomKey, AccessGrant access})? _pending;
-  String? _error;
+  ApiFailure? _error;
   bool _working = false;
 
   Future<void> _submit() async {
     if (_working) return;
     final pending = _pending;
     if (pending == null && _roomName.text.trim().isEmpty) {
-      setState(() => _error = '请输入聊天室名称。');
+      setState(() => _error = const ApiFailure('enter_room_name'));
       return;
     }
     if (pending == null &&
         (_password.text.isEmpty || _password.text.runes.length > 128)) {
-      setState(() => _error = '请输入有效的聊天室密码。');
+      setState(() => _error = const ApiFailure('enter_room_password'));
       return;
     }
     if (pending != null && _nickname.text.trim().isEmpty) {
-      setState(() => _error = '请输入你的用户名。');
+      setState(() => _error = const ApiFailure('enter_username'));
       return;
     }
     setState(() {
@@ -78,7 +80,7 @@ class _JoinViewState extends State<JoinView> {
     } on ApiFailure catch (error) {
       if (!mounted) return;
       setState(() {
-        _error = error.text;
+        _error = error;
         if (error.code == 'access_expired' || error.endsRoom) _pending = null;
       });
     } finally {
@@ -144,6 +146,7 @@ class _JoinViewState extends State<JoinView> {
 
   Widget _joinCard({required bool wide}) {
     final grant = _pending?.access;
+    final strings = context.strings;
     return Surface(
       shadow: wide,
       padding: EdgeInsets.all(wide ? 30 : 22),
@@ -153,19 +156,29 @@ class _JoinViewState extends State<JoinView> {
         children: [
           Row(
             children: [
-              _Step('密码验证', active: grant == null, complete: grant != null),
+              Flexible(
+                flex: 3,
+                child: _Step(
+                  strings.passwordStep,
+                  active: grant == null,
+                  complete: grant != null,
+                ),
+              ),
               const Expanded(
                 child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 10),
+                  padding: EdgeInsets.symmetric(horizontal: 8),
                   child: Divider(color: line),
                 ),
               ),
-              _Step('设置用户名', active: grant != null),
+              Flexible(
+                flex: 3,
+                child: _Step(strings.usernameStep, active: grant != null),
+              ),
             ],
           ),
           const SizedBox(height: 22),
           Text(
-            grant == null ? '验证房间密码' : '你想用什么名字？',
+            grant == null ? strings.verifyRoomPassword : strings.chooseUsername,
             style: const TextStyle(
               fontSize: 25,
               letterSpacing: -.4,
@@ -175,14 +188,14 @@ class _JoinViewState extends State<JoinView> {
           if (grant != null) ...[
             const SizedBox(height: 8),
             Text(
-              '你即将加入「${grant.roomName}」。房间内的人会看到这个名字。',
+              strings.joiningRoom(grant.roomName),
               style: const TextStyle(color: muted, height: 1.55),
             ),
           ],
           const SizedBox(height: 19),
           if (grant == null) ...[
             FieldLabel(
-              '聊天室名称',
+              strings.roomName,
               child: TextField(
                 controller: _roomName,
                 enabled: !_working,
@@ -197,13 +210,13 @@ class _JoinViewState extends State<JoinView> {
             const SizedBox(height: 14),
             PasswordInput(
               controller: _password,
-              label: '聊天室密码',
+              label: strings.roomPassword,
               enabled: !_working,
               onSubmit: _submit,
             ),
           ] else
             FieldLabel(
-              '用户名',
+              strings.username,
               child: TextField(
                 key: const ValueKey('nickname'),
                 controller: _nickname,
@@ -219,7 +232,7 @@ class _JoinViewState extends State<JoinView> {
             ),
           if (_error != null) ...[
             const SizedBox(height: 14),
-            Notice(_error!, error: true),
+            Notice(_error!.message(strings), error: true),
           ],
           const SizedBox(height: 21),
           FilledButton.icon(
@@ -232,12 +245,14 @@ class _JoinViewState extends State<JoinView> {
                         : Icons.chat_bubble_outline_rounded,
                     size: 20,
                   ),
-            label: Text(grant == null ? '验证密码' : '进入聊天室'),
+            label: Text(
+              grant == null ? strings.verifyPassword : strings.enterRoom,
+            ),
           ),
           if (grant != null)
             TextButton(
               onPressed: _working ? null : _changeRoom,
-              child: const Text('返回密码验证'),
+              child: Text(strings.backToPassword),
             ),
         ],
       ),
@@ -264,12 +279,14 @@ class _Step extends StatelessWidget {
           color: color,
         ),
         const SizedBox(width: 7),
-        Text(
-          label,
-          style: TextStyle(
-            color: color,
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
+        Flexible(
+          child: Text(
+            label,
+            style: TextStyle(
+              color: color,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
       ],
@@ -284,6 +301,7 @@ class _Intro extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final strings = context.strings;
     final title = TextStyle(
       fontSize: wide ? 62 : 34,
       height: 1.12,
@@ -305,14 +323,14 @@ class _Intro extends StatelessWidget {
                       runSpacing: 8,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Text('加入', style: title),
+                        Text(strings.joinHeadlineLead, style: title),
                         const _HeroPhoto(width: 172, height: 60),
                       ],
                     ),
-                    Text('加密聊天室', style: title),
+                    Text(strings.joinHeadlineEnd, style: title),
                   ],
                 )
-              : Text('加入加密聊天室', style: title),
+              : Text(strings.joinHeadline, style: title),
         ),
         if (!wide) ...[
           const SizedBox(height: 12),
@@ -321,18 +339,23 @@ class _Intro extends StatelessWidget {
         SizedBox(height: wide ? 21 : 12),
         ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 310),
-          child: const Text(
-            '输入房间名称和密码，再设置用户名。',
-            style: TextStyle(color: muted, fontSize: 15, height: 1.6),
+          child: Text(
+            strings.joinInstructions,
+            style: const TextStyle(color: muted, fontSize: 15, height: 1.6),
           ),
         ),
         SizedBox(height: wide ? 32 : 14),
-        const Row(
+        Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.person_outline_rounded, size: 18, color: accent),
-            SizedBox(width: 8),
-            Text('无需注册', style: TextStyle(color: muted, fontSize: 14)),
+            const Icon(Icons.person_outline_rounded, size: 18, color: accent),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                strings.noRegistration,
+                style: const TextStyle(color: muted, fontSize: 14),
+              ),
+            ),
           ],
         ),
       ],

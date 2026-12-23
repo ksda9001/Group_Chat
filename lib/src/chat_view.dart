@@ -4,10 +4,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../l10n/strings.dart';
 import 'api.dart';
 import 'chat_controller.dart';
 import 'models.dart';
 import 'theme.dart';
+import 'ui_errors.dart';
 
 class ChatView extends StatefulWidget {
   const ChatView({super.key, required this.controller, required this.onLeave});
@@ -26,7 +28,7 @@ class _ChatViewState extends State<ChatView> {
   bool _preview = false;
   bool _sending = false;
   bool _leaving = false;
-  String? _error;
+  ApiFailure? _error;
   String? _lastMessage;
 
   ChatController get _chat => widget.controller;
@@ -75,7 +77,7 @@ class _ChatViewState extends State<ChatView> {
       return;
     }
     if (text.characters.length > 2000) {
-      setState(() => _error = '每条消息最多可输入 2,000 个字符。');
+      setState(() => _error = const ApiFailure('message_length_limit'));
       return;
     }
     setState(() {
@@ -89,7 +91,7 @@ class _ChatViewState extends State<ChatView> {
       setState(() => _preview = false);
       _scrollToEnd();
     } on ApiFailure catch (error) {
-      if (mounted) setState(() => _error = error.text);
+      if (mounted) setState(() => _error = error);
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -142,9 +144,12 @@ class _ChatViewState extends State<ChatView> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                '插入 Emoji',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+              Text(
+                context.strings.insertEmoji,
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
               const SizedBox(height: 13),
               Flexible(
@@ -209,6 +214,7 @@ class _ChatViewState extends State<ChatView> {
 
   @override
   Widget build(BuildContext context) {
+    final strings = context.strings;
     final finished = _chat.phase == ConnectionPhase.ended;
     final items = _chat.messages;
     return LayoutBuilder(
@@ -222,7 +228,10 @@ class _ChatViewState extends State<ChatView> {
               Padding(
                 padding: EdgeInsets.fromLTRB(gutter, 14, gutter, 0),
                 child: _ChatColumn(
-                  child: Notice(_chat.endedMessage!, error: true),
+                  child: Notice(
+                    _chat.endedFailure!.message(strings),
+                    error: true,
+                  ),
                 ),
               ),
             Expanded(
@@ -249,7 +258,7 @@ class _ChatViewState extends State<ChatView> {
                 child: FilledButton.icon(
                   onPressed: _leave,
                   icon: const Icon(Icons.arrow_back_rounded, size: 18),
-                  label: const Text('返回加入页面'),
+                  label: Text(strings.backToJoin),
                 ),
               )
             else
@@ -263,90 +272,101 @@ class _ChatViewState extends State<ChatView> {
     );
   }
 
-  Widget _roomHeader(double gutter) => Container(
-    padding: EdgeInsets.symmetric(horizontal: gutter, vertical: 10),
-    decoration: const BoxDecoration(
-      color: sidebar,
-      border: Border(bottom: BorderSide(color: line)),
-    ),
-    child: _ChatColumn(
-      child: Row(
-        children: [
-          const Mark(Icons.forum_outlined, size: 42),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  _chat.member.roomName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
+  Widget _roomHeader(double gutter) {
+    final strings = context.strings;
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: gutter, vertical: 10),
+      decoration: const BoxDecoration(
+        color: sidebar,
+        border: Border(bottom: BorderSide(color: line)),
+      ),
+      child: _ChatColumn(
+        child: Row(
+          children: [
+            const Mark(Icons.forum_outlined, size: 42),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _chat.member.roomName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 3),
-                Row(
-                  children: [
-                    if (_chat.phase == ConnectionPhase.ready) ...[
-                      const ActivityPulse(
-                        child: SizedBox.square(
-                          dimension: 6,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: accent,
-                              shape: BoxShape.circle,
+                  const SizedBox(height: 3),
+                  Row(
+                    children: [
+                      if (_chat.phase == ConnectionPhase.ready) ...[
+                        const ActivityPulse(
+                          child: SizedBox.square(
+                            dimension: 6,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: accent,
+                                shape: BoxShape.circle,
+                              ),
                             ),
                           ),
                         ),
+                        const SizedBox(width: 7),
+                      ],
+                      Flexible(
+                        child: Text(
+                          switch (_chat.phase) {
+                            ConnectionPhase.connecting => strings.connecting,
+                            ConnectionPhase.reconnecting =>
+                              strings.reconnecting,
+                            ConnectionPhase.ready => strings.onlineAs(
+                              _chat.online,
+                              _chat.member.nickname,
+                            ),
+                            ConnectionPhase.ended => strings.leftRoom,
+                          },
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: muted, fontSize: 13),
+                        ),
                       ),
-                      const SizedBox(width: 7),
                     ],
-                    Flexible(
-                      child: Text(
-                        switch (_chat.phase) {
-                          ConnectionPhase.connecting => '正在连接',
-                          ConnectionPhase.reconnecting => '正在重连',
-                          ConnectionPhase.ready =>
-                            '${_chat.online} 人在线 · 你是 ${_chat.member.nickname}',
-                          ConnectionPhase.ended => '已退出',
-                        },
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: muted, fontSize: 13),
-                      ),
-                    ),
-                  ],
+                  ),
+                ],
+              ),
+            ),
+            Tooltip(
+              message: strings.encryptedOnDevice,
+              child: const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 8),
+                child: Icon(
+                  Icons.lock_outline_rounded,
+                  size: 18,
+                  color: accent,
                 ),
-              ],
+              ),
             ),
-          ),
-          const Tooltip(
-            message: '聊天内容在设备上加密',
-            child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: 8),
-              child: Icon(Icons.lock_outline_rounded, size: 18, color: accent),
+            IconButton(
+              onPressed: _leaving ? null : _leave,
+              tooltip: strings.leaveRoom,
+              icon: const Icon(Icons.logout_rounded, size: 20, color: muted),
             ),
-          ),
-          IconButton(
-            onPressed: _leaving ? null : _leave,
-            tooltip: '退出聊天室',
-            icon: const Icon(Icons.logout_rounded, size: 20, color: muted),
-          ),
-        ],
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   Widget _emptyState() {
+    final strings = context.strings;
     if (_chat.syncing) {
       return Padding(
         padding: const EdgeInsets.fromLTRB(20, 26, 20, 20),
         child: _ChatColumn(
           child: Semantics(
             liveRegion: true,
-            label: '正在加载聊天记录',
+            label: strings.loadingMessages,
             child: const ActivityPulse(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -383,23 +403,23 @@ class _ChatViewState extends State<ChatView> {
       );
     }
 
-    return const Center(
+    return Center(
       child: Padding(
-        padding: EdgeInsets.all(20),
+        padding: const EdgeInsets.all(20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Mark(Icons.forum_outlined, size: 53),
-            SizedBox(height: 16),
+            const Mark(Icons.forum_outlined, size: 53),
+            const SizedBox(height: 16),
             Text(
-              '还没有消息',
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+              strings.noMessages,
+              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
             ),
-            SizedBox(height: 8),
+            const SizedBox(height: 8),
             Text(
-              '在下方发送第一条消息。',
+              strings.sendFirstMessage,
               textAlign: TextAlign.center,
-              style: TextStyle(color: muted, fontSize: 14),
+              style: const TextStyle(color: muted, fontSize: 14),
             ),
           ],
         ),
@@ -407,138 +427,150 @@ class _ChatViewState extends State<ChatView> {
     );
   }
 
-  Widget _composer({required bool wide}) => Surface(
-    padding: const EdgeInsets.fromLTRB(9, 3, 9, 9),
-    child: CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.enter, control: true): _send,
-        const SingleActivator(LogicalKeyboardKey.enter, meta: true): _send,
-      },
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Wrap(
-                  children: [
-                    _format(
-                      '粗体',
-                      Icons.format_bold_rounded,
-                      () => _insert('**', '**', '粗体'),
-                    ),
-                    _format(
-                      '斜体',
-                      Icons.format_italic_rounded,
-                      () => _insert('*', '*', '斜体'),
-                    ),
-                    _format(
-                      '代码',
-                      Icons.code_rounded,
-                      () => _insert('`', '`', '代码'),
-                    ),
-                    _format(
-                      '列表',
-                      Icons.format_list_bulleted_rounded,
-                      () => _insert('\n- ', '', '列表项'),
-                    ),
-                    _format(
-                      '链接',
-                      Icons.link_rounded,
-                      () => _insert('[', '](https://)', '链接文字'),
-                    ),
-                    _format(
-                      '插入 Emoji',
-                      Icons.emoji_emotions_outlined,
-                      _emojiPicker,
-                    ),
-                  ],
-                ),
-              ),
-              _format(
-                _preview ? '继续编辑' : '预览 Markdown',
-                _preview ? Icons.edit_outlined : Icons.visibility_outlined,
-                () {
-                  setState(() => _preview = !_preview);
-                },
-                active: _preview,
-              ),
-            ],
-          ),
-          const Divider(height: 1, color: line),
-          if (_preview)
-            ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 58, maxHeight: 138),
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(12),
-                child: _draft.text.trim().isEmpty
-                    ? const Text('输入文字后在这里预览。', style: TextStyle(color: muted))
-                    : _RichText(_draft.text, preview: true),
-              ),
-            )
-          else
-            TextField(
-              controller: _draft,
-              focusNode: _focus,
-              minLines: 2,
-              maxLines: 5,
-              keyboardType: TextInputType.multiline,
-              decoration: const InputDecoration(
-                hintText: '输入消息…',
-                filled: false,
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-                contentPadding: EdgeInsets.all(10),
-              ),
-            ),
-          if (_error != null)
-            Padding(
-              padding: const EdgeInsets.all(5),
-              child: Notice(_error!, error: true),
-            ),
-          Row(
-            children: [
-              if (wide)
+  Widget _composer({required bool wide}) {
+    final strings = context.strings;
+    final apple = const {
+      TargetPlatform.macOS,
+      TargetPlatform.iOS,
+    }.contains(Theme.of(context).platform);
+    return Surface(
+      padding: const EdgeInsets.fromLTRB(9, 3, 9, 9),
+      child: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.enter, control: true): _send,
+          const SingleActivator(LogicalKeyboardKey.enter, meta: true): _send,
+        },
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
                 Expanded(
-                  child: Text(
-                    const {
-                          TargetPlatform.macOS,
-                          TargetPlatform.iOS,
-                        }.contains(Theme.of(context).platform)
-                        ? '⌘ + Enter  发送'
-                        : 'Ctrl + Enter  发送',
-                    style: const TextStyle(
-                      color: faint,
-                      fontFamily: 'Geist Mono',
-                      fontSize: 12,
-                    ),
+                  child: Wrap(
+                    children: [
+                      _format(
+                        strings.formatBold,
+                        Icons.format_bold_rounded,
+                        () => _insert('**', '**', strings.formatBold),
+                      ),
+                      _format(
+                        strings.formatItalic,
+                        Icons.format_italic_rounded,
+                        () => _insert('*', '*', strings.formatItalic),
+                      ),
+                      _format(
+                        strings.formatCode,
+                        Icons.code_rounded,
+                        () => _insert('`', '`', strings.formatCode),
+                      ),
+                      _format(
+                        strings.formatList,
+                        Icons.format_list_bulleted_rounded,
+                        () => _insert('\n- ', '', strings.listItem),
+                      ),
+                      _format(
+                        strings.formatLink,
+                        Icons.link_rounded,
+                        () => _insert('[', '](https://)', strings.linkText),
+                      ),
+                      _format(
+                        strings.insertEmoji,
+                        Icons.emoji_emotions_outlined,
+                        _emojiPicker,
+                      ),
+                    ],
                   ),
-                )
-              else
-                const Spacer(),
-              ValueListenableBuilder<TextEditingValue>(
-                valueListenable: _draft,
-                builder: (context, value, _) => FilledButton.icon(
-                  onPressed:
-                      _sending ||
-                          value.text.trim().isEmpty ||
-                          _chat.phase != ConnectionPhase.ready
-                      ? null
-                      : _send,
-                  style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
-                  icon: _sending
-                      ? const ActionProgress()
-                      : const Icon(Icons.send_rounded, size: 16),
-                  label: const Text('发送'),
+                ),
+                _format(
+                  _preview ? strings.continueEditing : strings.previewMarkdown,
+                  _preview ? Icons.edit_outlined : Icons.visibility_outlined,
+                  () {
+                    setState(() => _preview = !_preview);
+                  },
+                  active: _preview,
+                ),
+              ],
+            ),
+            const Divider(height: 1, color: line),
+            if (_preview)
+              ConstrainedBox(
+                constraints: const BoxConstraints(
+                  minHeight: 58,
+                  maxHeight: 138,
+                ),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(12),
+                  child: _draft.text.trim().isEmpty
+                      ? Text(
+                          strings.emptyPreview,
+                          style: const TextStyle(color: muted),
+                        )
+                      : _RichText(_draft.text, preview: true),
+                ),
+              )
+            else
+              TextField(
+                controller: _draft,
+                focusNode: _focus,
+                minLines: 2,
+                maxLines: 5,
+                keyboardType: TextInputType.multiline,
+                decoration: InputDecoration(
+                  hintText: strings.messageHint,
+                  filled: false,
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  contentPadding: const EdgeInsets.all(10),
                 ),
               ),
-            ],
-          ),
-        ],
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.all(5),
+                child: Notice(_error!.message(strings), error: true),
+              ),
+            Row(
+              children: [
+                if (wide)
+                  Expanded(
+                    child: Text(
+                      strings.sendShortcut(
+                        apple ? '⌘ + Enter' : 'Ctrl + Enter',
+                      ),
+                      style: const TextStyle(
+                        color: faint,
+                        fontFamily: 'Geist Mono',
+                        fontSize: 12,
+                      ),
+                    ),
+                  )
+                else
+                  const Spacer(),
+                ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: _draft,
+                  builder: (context, value, _) => FilledButton.icon(
+                    onPressed:
+                        _sending ||
+                            value.text.trim().isEmpty ||
+                            _chat.phase != ConnectionPhase.ready
+                        ? null
+                        : _send,
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 44),
+                    ),
+                    icon: _sending
+                        ? const ActionProgress()
+                        : const Icon(Icons.send_rounded, size: 16),
+                    label: Text(strings.sendMessage),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   Widget _format(
     String tooltip,
@@ -639,9 +671,9 @@ class _Bubble extends StatelessWidget {
                       vertical: 10,
                     ),
                     child: message.markdown == null
-                        ? const Text(
-                            '无法解密这条消息',
-                            style: TextStyle(color: danger),
+                        ? Text(
+                            context.strings.cannotDecrypt,
+                            style: const TextStyle(color: danger),
                           )
                         : _RichText(message.markdown!),
                   ),
@@ -674,8 +706,9 @@ class _RichText extends StatelessWidget {
           webOnlyWindowName: '_blank',
         ) &&
         context.mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('无法打开链接。')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(context.strings.cannotOpenLink)));
     }
   }
 
@@ -689,11 +722,13 @@ class _RichText extends StatelessWidget {
         ? null
         : (_, href, _) => _open(context, Uri.tryParse(href ?? '')),
     imageBuilder: (uri, title, alt) => preview
-        ? Text(alt ?? '图片链接')
+        ? Text(alt ?? context.strings.imageLink)
         : TextButton.icon(
             onPressed: () => _open(context, uri),
             icon: const Icon(Icons.image_outlined, size: 16),
-            label: Text(alt == null || alt.isEmpty ? '打开图片链接' : alt),
+            label: Text(
+              alt == null || alt.isEmpty ? context.strings.openImageLink : alt,
+            ),
           ),
     styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
       p: const TextStyle(color: ink, fontSize: 14, height: 1.52),

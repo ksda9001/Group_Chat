@@ -1,6 +1,8 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import '../l10n/strings.dart';
+
 const ink = Color(0xffedf0ef);
 const muted = Color(0xffa7afb0);
 const faint = Color(0xff8c9596);
@@ -14,7 +16,10 @@ const panel = Color(0xff1b1e21);
 const input = Color(0xff141618);
 const line = Color(0xff303437);
 
-ThemeData chatTheme() {
+ThemeData chatTheme({bool japanese = false}) {
+  final fallback = japanese
+      ? const ['Noto JP UI', 'Noto SC UI', 'Noto Sans CJK JP']
+      : const ['Noto SC UI', 'Noto JP UI', 'Noto Sans CJK SC'];
   const scheme = ColorScheme.dark(
     primary: accent,
     onPrimary: accentInk,
@@ -32,12 +37,12 @@ ThemeData chatTheme() {
     materialTapTargetSize: MaterialTapTargetSize.padded,
     scaffoldBackgroundColor: background,
     fontFamily: 'Geist',
-    fontFamilyFallback: const ['Noto SC UI', 'Noto Sans CJK SC'],
+    fontFamilyFallback: fallback,
     textTheme: ThemeData.dark().textTheme.apply(
       bodyColor: ink,
       displayColor: ink,
       fontFamily: 'Geist',
-      fontFamilyFallback: const ['Noto SC UI', 'Noto Sans CJK SC'],
+      fontFamilyFallback: fallback,
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
@@ -240,7 +245,9 @@ class _PasswordInputState extends State<PasswordInput> {
       decoration: InputDecoration(
         prefixIcon: const Icon(Icons.lock_outline_rounded, size: 19),
         suffixIcon: IconButton(
-          tooltip: _hidden ? '显示密码' : '隐藏密码',
+          tooltip: _hidden
+              ? context.strings.showPassword
+              : context.strings.hidePassword,
           onPressed: widget.enabled
               ? () => setState(() => _hidden = !_hidden)
               : null,

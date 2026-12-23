@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
 
+import 'l10n/strings.dart';
 import 'src/admin_view.dart';
 import 'src/api.dart';
 import 'src/chat_controller.dart';
@@ -29,9 +30,23 @@ class GroupChatApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: '密语 · Group Chat',
+    onGenerateTitle: (context) => context.strings.appTitle,
+    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    supportedLocales: AppLocalizations.supportedLocales,
+    localeListResolutionCallback: (preferred, supported) {
+      for (final preference in preferred ?? const <Locale>[]) {
+        for (final locale in supported) {
+          if (locale.languageCode == preference.languageCode) return locale;
+        }
+      }
+      return supported.first;
+    },
     debugShowCheckedModeBanner: false,
     theme: chatTheme(),
+    builder: (context, child) =>
+        Localizations.localeOf(context).languageCode == 'ja'
+        ? Theme(data: chatTheme(japanese: true), child: child!)
+        : child!,
     home: base != null
         ? _Workspace(base: base!, showAdmin: showAdmin)
         : ServerSetup(
@@ -102,7 +117,10 @@ class _WorkspaceState extends State<_Workspace> {
         builder: (context, constraints) {
           final desktop = constraints.maxWidth >= 768;
           final chat = _chat;
-          final joinLabel = chat == null ? '加入聊天室' : '当前聊天室';
+          final strings = context.strings;
+          final joinLabel = chat == null
+              ? strings.joinRoom
+              : strings.currentRoom;
           final tabs = IndexedStack(
             index: _tab,
             sizing: StackFit.expand,
@@ -158,7 +176,7 @@ class _WorkspaceState extends State<_Workspace> {
         const SizedBox(height: 6),
         _NavItem(
           Icons.admin_panel_settings_outlined,
-          '房间管理',
+          context.strings.roomManagement,
           active: _tab == 1,
           onTap: () => _navigate(1),
         ),
@@ -166,18 +184,23 @@ class _WorkspaceState extends State<_Workspace> {
         if (widget.onChangeServer != null)
           _NavItem(
             Icons.settings_outlined,
-            '更换服务器',
+            context.strings.changeServer,
             active: false,
             onTap: widget.onChangeServer!,
           ),
         const Divider(color: line),
-        const Padding(
-          padding: EdgeInsets.fromLTRB(8, 10, 0, 1),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 10, 0, 1),
           child: Row(
             children: [
-              Icon(Icons.lock_outline_rounded, size: 17, color: accent),
-              SizedBox(width: 8),
-              Text('端到端加密', style: TextStyle(color: muted, fontSize: 14)),
+              const Icon(Icons.lock_outline_rounded, size: 17, color: accent),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  context.strings.endToEndEncryption,
+                  style: const TextStyle(color: muted, fontSize: 14),
+                ),
+              ),
             ],
           ),
         ),
@@ -197,7 +220,7 @@ class _WorkspaceState extends State<_Workspace> {
         const _Brand(compact: true),
         const Spacer(),
         PopupMenuButton<int>(
-          tooltip: '导航菜单',
+          tooltip: context.strings.navigationMenu,
           color: panel,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
@@ -220,10 +243,13 @@ class _WorkspaceState extends State<_Workspace> {
             CheckedPopupMenuItem(
               value: 1,
               checked: _tab == 1,
-              child: const Text('房间管理'),
+              child: Text(context.strings.roomManagement),
             ),
             if (widget.onChangeServer != null)
-              const PopupMenuItem(value: 2, child: Text('更换服务器')),
+              PopupMenuItem(
+                value: 2,
+                child: Text(context.strings.changeServer),
+              ),
           ],
         ),
       ],
@@ -246,9 +272,9 @@ class _Brand extends StatelessWidget {
         filled: true,
       ),
       const SizedBox(width: 10),
-      const Text(
-        '密语',
-        style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700),
+      Text(
+        context.strings.appName,
+        style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700),
       ),
     ],
   );

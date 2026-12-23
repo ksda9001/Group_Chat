@@ -2,8 +2,10 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../l10n/strings.dart';
 import 'api.dart';
 import 'theme.dart';
+import 'ui_errors.dart';
 
 class ServerSetup extends StatefulWidget {
   const ServerSetup({super.key, required this.builder});
@@ -21,7 +23,7 @@ class _ServerSetupState extends State<ServerSetup> {
   Uri? _server;
   bool _ready = false;
   bool _saving = false;
-  String? _error;
+  ApiFailure? _error;
 
   @override
   void initState() {
@@ -50,9 +52,7 @@ class _ServerSetupState extends State<ServerSetup> {
     if (_saving) return;
     final server = httpsServer(_address.text);
     if (server == null) {
-      setState(
-        () => _error = '请输入部署后的 HTTPS 站点地址，例如 https://chat.example.com。',
-      );
+      setState(() => _error = const ApiFailure('invalid_server_address'));
       return;
     }
     setState(() => _saving = true);
@@ -79,6 +79,7 @@ class _ServerSetupState extends State<ServerSetup> {
 
   @override
   Widget build(BuildContext context) {
+    final strings = context.strings;
     final server = _server;
     if (server != null) return widget.builder(server, _edit);
     if (!_ready) return const Scaffold(body: Center(child: ActionProgress()));
@@ -98,21 +99,21 @@ class _ServerSetupState extends State<ServerSetup> {
                       child: Mark(Icons.dns_outlined),
                     ),
                     const SizedBox(height: 16),
-                    const Text(
-                      '连接聊天室服务器',
-                      style: TextStyle(
+                    Text(
+                      strings.connectServer,
+                      style: const TextStyle(
                         fontSize: 24,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
                     const SizedBox(height: 8),
-                    const Text(
-                      '填写已部署的密语网站地址。之后可在设置中更换。',
-                      style: TextStyle(color: muted),
+                    Text(
+                      strings.connectServerHint,
+                      style: const TextStyle(color: muted),
                     ),
                     const SizedBox(height: 19),
                     FieldLabel(
-                      '服务器地址',
+                      strings.serverAddress,
                       child: TextField(
                         controller: _address,
                         keyboardType: TextInputType.url,
@@ -127,14 +128,14 @@ class _ServerSetupState extends State<ServerSetup> {
                     ),
                     if (_error != null) ...[
                       const SizedBox(height: 10),
-                      Notice(_error!, error: true),
+                      Notice(_error!.message(strings), error: true),
                     ],
                     const SizedBox(height: 16),
                     FilledButton(
                       onPressed: _saving ? null : _save,
                       child: _saving
                           ? const ActionProgress()
-                          : const Text('继续'),
+                          : Text(strings.continueSetup),
                     ),
                   ],
                 ),
