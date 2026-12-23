@@ -12,9 +12,15 @@ import 'theme.dart';
 import 'ui_errors.dart';
 
 class ChatView extends StatefulWidget {
-  const ChatView({super.key, required this.controller, required this.onLeave});
+  const ChatView({
+    super.key,
+    required this.controller,
+    required this.onLeave,
+    this.publicBoard = false,
+  });
 
   final ChatController controller;
+  final bool publicBoard;
   final VoidCallback onLeave;
 
   @override
@@ -135,7 +141,7 @@ class _ChatViewState extends State<ChatView> {
   Future<void> _emojiPicker() async {
     final emoji = await showModalBottomSheet<String>(
       context: context,
-      backgroundColor: panel,
+      backgroundColor: context.colors.panel,
       showDragHandle: true,
       builder: (context) => SafeArea(
         child: Padding(
@@ -278,23 +284,25 @@ class _ChatViewState extends State<ChatView> {
 
   Widget _roomHeader(double gutter) {
     final strings = context.strings;
+    final publicBoard = widget.publicBoard;
+    final roomIcon = publicBoard ? Icons.public_rounded : Icons.forum_outlined;
     return Container(
       padding: EdgeInsets.symmetric(horizontal: gutter, vertical: 10),
-      decoration: const BoxDecoration(
-        color: sidebar,
-        border: Border(bottom: BorderSide(color: line)),
+      decoration: BoxDecoration(
+        color: context.colors.sidebar,
+        border: Border(bottom: BorderSide(color: context.colors.line)),
       ),
       child: _ChatColumn(
         child: Row(
           children: [
-            const Mark(Icons.forum_outlined, size: 42),
+            Mark(roomIcon, size: 42),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    _chat.member.roomName,
+                    publicBoard ? strings.publicBoard : _chat.member.roomName,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
@@ -306,12 +314,12 @@ class _ChatViewState extends State<ChatView> {
                   Row(
                     children: [
                       if (_chat.phase == ConnectionPhase.ready) ...[
-                        const ActivityPulse(
+                        ActivityPulse(
                           child: SizedBox.square(
                             dimension: 6,
                             child: DecoratedBox(
                               decoration: BoxDecoration(
-                                color: accent,
+                                color: context.colors.accent,
                                 shape: BoxShape.circle,
                               ),
                             ),
@@ -332,7 +340,10 @@ class _ChatViewState extends State<ChatView> {
                             ConnectionPhase.ended => strings.leftRoom,
                           },
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: muted, fontSize: 13),
+                          style: TextStyle(
+                            color: context.colors.muted,
+                            fontSize: 13,
+                          ),
                         ),
                       ),
                     ],
@@ -341,20 +352,28 @@ class _ChatViewState extends State<ChatView> {
               ),
             ),
             Tooltip(
-              message: strings.encryptedOnDevice,
-              child: const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 8),
+              message: publicBoard
+                  ? strings.publicVisibility
+                  : strings.encryptedOnDevice,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
                 child: Icon(
-                  Icons.lock_outline_rounded,
+                  publicBoard
+                      ? Icons.public_rounded
+                      : Icons.lock_outline_rounded,
                   size: 18,
-                  color: accent,
+                  color: context.colors.accent,
                 ),
               ),
             ),
             IconButton(
               onPressed: _leaving ? null : _leave,
               tooltip: strings.leaveRoom,
-              icon: const Icon(Icons.logout_rounded, size: 20, color: muted),
+              icon: Icon(
+                Icons.logout_rounded,
+                size: 20,
+                color: context.colors.muted,
+              ),
             ),
           ],
         ),
@@ -371,7 +390,7 @@ class _ChatViewState extends State<ChatView> {
           child: Semantics(
             liveRegion: true,
             label: strings.loadingMessages,
-            child: const ActivityPulse(
+            child: ActivityPulse(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -393,7 +412,7 @@ class _ChatViewState extends State<ChatView> {
                       width: 174,
                       height: 38,
                       child: Surface(
-                        color: selectedSurface,
+                        color: context.colors.selectedSurface,
                         padding: EdgeInsets.zero,
                         child: SizedBox.shrink(),
                       ),
@@ -413,7 +432,10 @@ class _ChatViewState extends State<ChatView> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Mark(Icons.forum_outlined, size: 53),
+            Mark(
+              widget.publicBoard ? Icons.public_rounded : Icons.forum_outlined,
+              size: 53,
+            ),
             const SizedBox(height: 16),
             Text(
               strings.noMessages,
@@ -423,7 +445,7 @@ class _ChatViewState extends State<ChatView> {
             Text(
               strings.sendFirstMessage,
               textAlign: TextAlign.center,
-              style: const TextStyle(color: muted, fontSize: 14),
+              style: TextStyle(color: context.colors.muted, fontSize: 14),
             ),
           ],
         ),
@@ -495,7 +517,7 @@ class _ChatViewState extends State<ChatView> {
                 ),
               ],
             ),
-            const Divider(height: 1, color: line),
+            Divider(height: 1, color: context.colors.line),
             if (_preview)
               ConstrainedBox(
                 constraints: const BoxConstraints(
@@ -507,7 +529,7 @@ class _ChatViewState extends State<ChatView> {
                   child: _draft.text.trim().isEmpty
                       ? Text(
                           strings.emptyPreview,
-                          style: const TextStyle(color: muted),
+                          style: TextStyle(color: context.colors.muted),
                         )
                       : _RichText(_draft.text, preview: true),
                 ),
@@ -541,8 +563,8 @@ class _ChatViewState extends State<ChatView> {
                       strings.sendShortcut(
                         apple ? '⌘ + Enter' : 'Ctrl + Enter',
                       ),
-                      style: const TextStyle(
-                        color: faint,
+                      style: TextStyle(
+                        color: context.colors.faint,
                         fontFamily: 'Geist Mono',
                         fontSize: 12,
                       ),
@@ -586,7 +608,7 @@ class _ChatViewState extends State<ChatView> {
     padding: const EdgeInsets.all(6),
     constraints: const BoxConstraints.tightFor(width: 44, height: 44),
     onPressed: action,
-    color: active ? accent : muted,
+    color: active ? context.colors.accent : context.colors.muted,
     icon: Icon(icon, size: 20),
   );
 }
@@ -640,14 +662,16 @@ class _Bubble extends StatelessWidget {
                         TextSpan(
                           text: meta.nickname,
                           style: TextStyle(
-                            color: own ? accent : ink,
+                            color: own
+                                ? context.colors.accent
+                                : context.colors.ink,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
                         TextSpan(
                           text: '  ·  $time',
-                          style: const TextStyle(
-                            color: muted,
+                          style: TextStyle(
+                            color: context.colors.muted,
                             fontFamily: 'Geist Mono',
                           ),
                         ),
@@ -658,9 +682,13 @@ class _Bubble extends StatelessWidget {
                 ),
                 DecoratedBox(
                   decoration: BoxDecoration(
-                    color: own ? selectedSurface : panel,
+                    color: own
+                        ? context.colors.selectedSurface
+                        : context.colors.panel,
                     border: Border.all(
-                      color: own ? const Color(0xff3c534c) : line,
+                      color: own
+                          ? context.colors.selectedBorder
+                          : context.colors.line,
                     ),
                     borderRadius: BorderRadius.only(
                       topLeft: const Radius.circular(14),
@@ -677,7 +705,7 @@ class _Bubble extends StatelessWidget {
                     child: message.markdown == null
                         ? Text(
                             context.strings.cannotDecrypt,
-                            style: const TextStyle(color: danger),
+                            style: TextStyle(color: context.colors.error),
                           )
                         : _RichText(message.markdown!),
                   ),
@@ -735,20 +763,25 @@ class _RichText extends StatelessWidget {
             ),
           ),
     styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
-      p: const TextStyle(color: ink, fontSize: 14, height: 1.52),
-      a: const TextStyle(color: accent, decoration: TextDecoration.underline),
-      code: const TextStyle(
-        color: accent,
+      p: TextStyle(color: context.colors.ink, fontSize: 14, height: 1.52),
+      a: TextStyle(
+        color: context.colors.accent,
+        decoration: TextDecoration.underline,
+      ),
+      code: TextStyle(
+        color: context.colors.accent,
         fontFamily: 'Geist Mono',
         fontSize: 13,
       ),
       codeblockDecoration: BoxDecoration(
-        color: input,
+        color: context.colors.input,
         borderRadius: BorderRadius.circular(8),
       ),
       blockquoteDecoration: BoxDecoration(
-        color: input.withValues(alpha: .55),
-        border: const Border(left: BorderSide(color: accent, width: 3)),
+        color: context.colors.input.withValues(alpha: .55),
+        border: Border(
+          left: BorderSide(color: context.colors.accent, width: 3),
+        ),
       ),
     ),
   );

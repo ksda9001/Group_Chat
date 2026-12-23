@@ -164,10 +164,10 @@ class _JoinViewState extends State<JoinView> {
                   complete: grant != null,
                 ),
               ),
-              const Expanded(
+              Expanded(
                 child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 8),
-                  child: Divider(color: line),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Divider(color: context.colors.line),
                 ),
               ),
               Flexible(
@@ -189,7 +189,7 @@ class _JoinViewState extends State<JoinView> {
             const SizedBox(height: 8),
             Text(
               strings.joiningRoom(grant.roomName),
-              style: const TextStyle(color: muted, height: 1.55),
+              style: TextStyle(color: context.colors.muted, height: 1.55),
             ),
           ],
           const SizedBox(height: 19),
@@ -269,7 +269,9 @@ class _Step extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = complete || active ? accent : muted;
+    final color = complete || active
+        ? context.colors.accent
+        : context.colors.muted;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -341,19 +343,27 @@ class _Intro extends StatelessWidget {
           constraints: const BoxConstraints(maxWidth: 310),
           child: Text(
             strings.joinInstructions,
-            style: const TextStyle(color: muted, fontSize: 15, height: 1.6),
+            style: TextStyle(
+              color: context.colors.muted,
+              fontSize: 15,
+              height: 1.6,
+            ),
           ),
         ),
         SizedBox(height: wide ? 32 : 14),
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.person_outline_rounded, size: 18, color: accent),
+            Icon(
+              Icons.person_outline_rounded,
+              size: 18,
+              color: context.colors.accent,
+            ),
             const SizedBox(width: 8),
             Flexible(
               child: Text(
                 strings.noRegistration,
-                style: const TextStyle(color: muted, fontSize: 14),
+                style: TextStyle(color: context.colors.muted, fontSize: 14),
               ),
             ),
           ],

@@ -1,7 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import {
   ApiError, base64url, bearer, checkedToken, credentialVerifier, decodeBase64, digest, equalSecrets, json, label,
-  messagePattern, randomToken, readBody, requiredText, roomPattern,
+  messagePattern, publicBoardKey, randomToken, readBody, requiredText, roomPattern,
 } from "./protocol";
 
 export type ChatEnv = Env & {
@@ -15,6 +15,8 @@ const ACCESS_LIFETIME = 5 * MINUTE;
 const TICKET_LIFETIME = 30_000;
 const HISTORY_LIMIT = 100;
 const RETENTION_LIMIT = 300;
+const PUBLIC_BOARD_ID = "00000000-0000-4000-8000-000000000001";
+const PUBLIC_BOARD_NAME = "Public board";
 
 type RoomSummary = {
   id: string;
@@ -125,13 +127,18 @@ export class ChatService extends DurableObject<ChatEnv> {
       if (url.pathname === "/api/admin/rooms") {
         if (method === "GET") {
           await this.requireAdmin(request);
-          return json({ rooms: this.sql.exec<RoomSummary>(roomSummaries + " ORDER BY created_at DESC").toArray() });
+          return json({ rooms: this.sql.exec<RoomSummary>(roomSummaries + " WHERE id != ? ORDER BY created_at DESC", PUBLIC_BOARD_ID).toArray() });
         }
         if (method === "POST") return this.createRoom(request);
       }
       if (segments[3] === "rooms" && segments.length === 5 && roomPattern.test(segments[4])) {
-        if (method === "PATCH" || method === "DELETE") return this.manageRoom(request, segments[4]);
+        if (segments[4] !== PUBLIC_BOARD_ID && (method === "PATCH" || method === "DELETE")) {
+          return this.manageRoom(request, segments[4]);
+        }
       }
+    }
+    if (url.pathname === "/api/public-board/join" && method === "POST") {
+      return this.joinPublicBoard(request, ip);
     }
     if (url.pathname === "/api/rooms/lookup" && method === "POST") return this.lookupRoom(request, ip);
     if (segments[2] === "rooms" && segments.length === 5 && roomPattern.test(segments[3])) {
@@ -141,7 +148,7 @@ export class ChatService extends DurableObject<ChatEnv> {
           if (method === "POST") return this.unlockRoom(request, roomId, ip);
           break;
         case "join":
-          if (method === "POST") return this.joinRoom(request, roomId);
+          if (method === "POST" && roomId !== PUBLIC_BOARD_ID) return this.joinRoom(request, roomId);
           break;
         case "session":
           if (method === "DELETE") return this.leaveRoom(request, roomId);
@@ -308,14 +315,39 @@ export class ChatService extends DurableObject<ChatEnv> {
   private async joinRoom(request: Request, roomId: string): Promise<Response> {
     const body = await readBody(request);
     const nickname = label(body.nickname, 24, "invalid_nickname");
-    const nameKey = nickname.toLowerCase();
     const token = randomToken();
     const [access, lookup] = await Promise.all([
       digest(checkedToken(body.ticket, "access_expired")), digest(token),
     ]);
     const room = this.getRoom(roomId, true);
+    return json(this.registerMember(room, nickname, token, lookup, access), 201);
+  }
+
+  private async joinPublicBoard(request: Request, ip: string): Promise<Response> {
+    this.limit(`public-board:${ip}`, 40, 10 * MINUTE);
+    const body = await readBody(request);
+    const nickname = label(body.nickname, 24, "invalid_nickname");
+    const token = randomToken();
+    const [lookup, roomKey] = await Promise.all([
+      digest(token), publicBoardKey(this.env.ROOM_PASSWORD_PEPPER!),
+    ]);
+    this.sql.exec(
+      "INSERT OR IGNORE INTO rooms (id, name, status, salt, verifier, created_at) VALUES (?, ?, 'open', '', '', ?)",
+      PUBLIC_BOARD_ID, PUBLIC_BOARD_NAME, Date.now(),
+    );
+    const room = this.getRoom(PUBLIC_BOARD_ID, true);
+    return json({
+      ...this.registerMember(room, nickname, token, lookup),
+      roomId: room.id,
+      roomKey,
+    }, 201);
+  }
+
+  private registerMember(room: RoomRow, nickname: string, token: string, lookup: string, access?: string) {
+    const roomId = room.id;
+    const nameKey = nickname.toLowerCase();
     const now = Date.now();
-    if (!this.one("SELECT 1 FROM access_tickets WHERE token = ? AND room_id = ? AND expires_at > ?", access, roomId, now)) {
+    if (access && !this.one("SELECT 1 FROM access_tickets WHERE token = ? AND room_id = ? AND expires_at > ?", access, roomId, now)) {
       throw new ApiError(401, "access_expired");
     }
     const existing = this.one<{ id: string; created_at: number; expires_at: number }>(
@@ -330,9 +362,9 @@ export class ChatService extends DurableObject<ChatEnv> {
       if (existing) this.sql.exec("DELETE FROM members WHERE id = ?", existing.id);
       this.sql.exec("INSERT INTO members VALUES (?, ?, ?, ?, ?, ?, ?)",
         member.id, roomId, nickname, nameKey, lookup, member.expiresAt, now);
-      this.sql.exec("DELETE FROM access_tickets WHERE token = ?", access);
+      if (access) this.sql.exec("DELETE FROM access_tickets WHERE token = ?", access);
     });
-    return json({ token, memberId: member.id, nickname, roomName: room.name }, 201);
+    return { token, memberId: member.id, nickname, roomName: room.name };
   }
 
   private async requireMember(request: Request, roomId: string): Promise<Member> {

@@ -3,67 +3,96 @@ import 'package:flutter/material.dart';
 
 import '../l10n/strings.dart';
 
-const ink = Color(0xffedf0ef);
-const muted = Color(0xffa7afb0);
-const faint = Color(0xff8c9596);
-const accent = Color(0xff83cbb7);
-const accentInk = Color(0xff172723);
-const selectedSurface = Color(0xff202c29);
-const danger = Color(0xfff0aea8);
-const background = Color(0xff111315);
-const sidebar = Color(0xff16181a);
-const panel = Color(0xff1b1e21);
-const input = Color(0xff141618);
-const line = Color(0xff303437);
+extension ChatColors on BuildContext {
+  ColorScheme get colors => Theme.of(this).colorScheme;
+}
 
-ThemeData chatTheme({bool japanese = false}) {
+extension ChatPalette on ColorScheme {
+  Color get ink => onSurface;
+  Color get muted => onSurfaceVariant;
+  Color get faint => outline;
+  Color get accent => primary;
+  Color get selectedSurface => primaryContainer;
+  Color get selectedBorder =>
+      Color.alphaBlend(primary.withValues(alpha: .22), primaryContainer);
+  Color get sidebar => surfaceContainerLow;
+  Color get panel => surfaceContainer;
+  Color get input => surfaceContainerLowest;
+  Color get line => outlineVariant;
+}
+
+ThemeData chatTheme({bool japanese = false, bool light = false}) {
   final fallback = japanese
       ? const ['Noto JP UI', 'Noto SC UI', 'Noto Sans CJK JP']
       : const ['Noto SC UI', 'Noto JP UI', 'Noto Sans CJK SC'];
-  const scheme = ColorScheme.dark(
-    primary: accent,
-    onPrimary: accentInk,
-    secondary: accent,
-    surface: panel,
-    onSurface: ink,
-    error: danger,
-    onError: Color(0xff361f1d),
-    outline: line,
-  );
+  final scheme = light
+      ? const ColorScheme.light(
+          primary: Color(0xff245e4c),
+          onPrimary: Colors.white,
+          secondary: Color(0xff245e4c),
+          primaryContainer: Color(0xffdfede7),
+          surface: Color(0xfff5f7f6),
+          surfaceContainerLow: Color(0xffedf1ee),
+          surfaceContainer: Colors.white,
+          surfaceContainerLowest: Color(0xfff8faf9),
+          onSurface: Color(0xff1d2723),
+          onSurfaceVariant: Color(0xff4d5e56),
+          outline: Color(0xff66766e),
+          outlineVariant: Color(0xffd5ded9),
+          error: Color(0xff98312c),
+          onError: Colors.white,
+        )
+      : const ColorScheme.dark(
+          primary: Color(0xff83cbb7),
+          onPrimary: Color(0xff172723),
+          secondary: Color(0xff83cbb7),
+          primaryContainer: Color(0xff202c29),
+          surface: Color(0xff111315),
+          surfaceContainerLow: Color(0xff16181a),
+          surfaceContainer: Color(0xff1b1e21),
+          surfaceContainerLowest: Color(0xff141618),
+          onSurface: Color(0xffedf0ef),
+          onSurfaceVariant: Color(0xffa7afb0),
+          outline: Color(0xff8c9596),
+          outlineVariant: Color(0xff303437),
+          error: Color(0xfff0aea8),
+          onError: Color(0xff361f1d),
+        );
   return ThemeData(
     colorScheme: scheme,
+    brightness: scheme.brightness,
     useMaterial3: true,
     visualDensity: VisualDensity.standard,
     materialTapTargetSize: MaterialTapTargetSize.padded,
-    scaffoldBackgroundColor: background,
+    scaffoldBackgroundColor: scheme.surface,
     fontFamily: 'Geist',
     fontFamilyFallback: fallback,
-    textTheme: ThemeData.dark().textTheme.apply(
-      bodyColor: ink,
-      displayColor: ink,
+    textTheme: ThemeData(brightness: scheme.brightness).textTheme.apply(
+      bodyColor: scheme.ink,
+      displayColor: scheme.ink,
       fontFamily: 'Geist',
       fontFamilyFallback: fallback,
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: input,
-      labelStyle: const TextStyle(color: muted, fontWeight: FontWeight.w600),
-      hintStyle: const TextStyle(color: faint),
-      counterStyle: const TextStyle(color: muted, fontFamily: 'Geist Mono'),
-      prefixIconColor: muted,
-      suffixIconColor: muted,
+      fillColor: scheme.input,
+      labelStyle: TextStyle(color: scheme.muted, fontWeight: FontWeight.w600),
+      hintStyle: TextStyle(color: scheme.faint),
+      counterStyle: TextStyle(color: scheme.muted, fontFamily: 'Geist Mono'),
+      prefixIconColor: scheme.muted,
+      suffixIconColor: scheme.muted,
       contentPadding: const EdgeInsets.symmetric(horizontal: 15, vertical: 15),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(color: line),
+        borderSide: BorderSide(color: scheme.line),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(color: line),
+        borderSide: BorderSide(color: scheme.line),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(color: accent, width: 1.4),
+        borderSide: BorderSide(color: scheme.accent, width: 1.4),
       ),
     ),
     filledButtonTheme: FilledButtonThemeData(
@@ -82,19 +111,25 @@ ThemeData chatTheme({bool japanese = false}) {
             backgroundColor: WidgetStateProperty.resolveWith((states) {
               if (states.contains(WidgetState.disabled)) return null;
               if (states.contains(WidgetState.pressed)) {
-                return const Color(0xff70b29f);
+                return Color.alphaBlend(
+                  scheme.onPrimary.withValues(alpha: .13),
+                  scheme.primary,
+                );
               }
               if (states.contains(WidgetState.hovered)) {
-                return const Color(0xff94d6c3);
+                return Color.alphaBlend(
+                  Colors.white.withValues(alpha: .12),
+                  scheme.primary,
+                );
               }
-              return accent;
+              return scheme.accent;
             }),
           ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        foregroundColor: ink,
-        side: const BorderSide(color: line),
+        foregroundColor: scheme.ink,
+        side: BorderSide(color: scheme.line),
         minimumSize: const Size(0, 44),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       ),
@@ -111,18 +146,18 @@ ThemeData chatTheme({bool japanese = false}) {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
       ),
     ),
-    dialogTheme: const DialogThemeData(
-      backgroundColor: panel,
+    dialogTheme: DialogThemeData(
+      backgroundColor: scheme.panel,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.all(Radius.circular(18)),
-        side: BorderSide(color: line),
+        side: BorderSide(color: scheme.line),
       ),
     ),
-    dividerColor: line,
-    snackBarTheme: const SnackBarThemeData(
+    dividerColor: scheme.line,
+    snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
-      backgroundColor: selectedSurface,
-      contentTextStyle: TextStyle(color: ink),
+      backgroundColor: scheme.selectedSurface,
+      contentTextStyle: TextStyle(color: scheme.ink),
     ),
   );
 }
@@ -132,25 +167,29 @@ class Surface extends StatelessWidget {
     super.key,
     required this.child,
     this.padding = const EdgeInsets.all(26),
-    this.color = panel,
+    this.color,
     this.shadow = false,
   });
 
   final Widget child;
   final EdgeInsetsGeometry padding;
-  final Color color;
+  final Color? color;
   final bool shadow;
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
-      color: color,
+      color: color ?? context.colors.panel,
       borderRadius: BorderRadius.circular(18),
-      border: Border.all(color: line),
+      border: Border.all(color: context.colors.line),
       boxShadow: shadow
-          ? const [
+          ? [
               BoxShadow(
-                color: Color(0x55101315),
+                color: context.colors.shadow.withValues(
+                  alpha: Theme.of(context).brightness == Brightness.light
+                      ? .08
+                      : .32,
+                ),
                 blurRadius: 28,
                 offset: Offset(0, 14),
               ),
@@ -173,11 +212,17 @@ class Mark extends StatelessWidget {
     width: size,
     height: size,
     decoration: BoxDecoration(
-      color: filled ? accent : selectedSurface,
+      color: filled ? context.colors.accent : context.colors.selectedSurface,
       borderRadius: BorderRadius.circular(size * .26),
-      border: Border.all(color: filled ? accent : const Color(0xff384842)),
+      border: Border.all(
+        color: filled ? context.colors.accent : context.colors.selectedBorder,
+      ),
     ),
-    child: Icon(icon, color: filled ? accentInk : accent, size: size * .52),
+    child: Icon(
+      icon,
+      color: filled ? context.colors.onPrimary : context.colors.accent,
+      size: size * .52,
+    ),
   );
 }
 
@@ -194,8 +239,8 @@ class FieldLabel extends StatelessWidget {
       ExcludeSemantics(
         child: Text(
           label,
-          style: const TextStyle(
-            color: ink,
+          style: TextStyle(
+            color: context.colors.ink,
             fontSize: 14,
             fontWeight: FontWeight.w600,
           ),
@@ -269,7 +314,7 @@ class Notice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = error ? danger : muted;
+    final color = error ? context.colors.error : context.colors.muted;
     return Semantics(
       liveRegion: true,
       child: Container(
@@ -368,13 +413,39 @@ class ActionProgress extends StatelessWidget {
   const ActionProgress({super.key});
 
   @override
-  Widget build(BuildContext context) => const SizedBox(
+  Widget build(BuildContext context) => SizedBox(
     width: 20,
     height: 18,
     child: Center(
       child: ActivityPulse(
-        child: SizedBox(width: 20, height: 3, child: ColoredBox(color: accent)),
+        child: SizedBox(
+          width: 20,
+          height: 3,
+          child: ColoredBox(color: context.colors.accent),
+        ),
       ),
     ),
   );
+}
+
+class ThemeToggle extends StatelessWidget {
+  const ThemeToggle({super.key, required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final light = Theme.of(context).brightness == Brightness.light;
+    return IconButton(
+      tooltip: light
+          ? context.strings.enableDarkMode
+          : context.strings.enableLightMode,
+      icon: Icon(
+        light ? Icons.dark_mode_outlined : Icons.light_mode_outlined,
+        size: 20,
+      ),
+      color: context.colors.muted,
+      onPressed: onPressed,
+    );
+  }
 }

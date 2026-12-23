@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'l10n/strings.dart';
 import 'src/admin_view.dart';
@@ -12,6 +13,7 @@ import 'src/chat_controller.dart';
 import 'src/chat_view.dart';
 import 'src/join_view.dart';
 import 'src/models.dart';
+import 'src/public_board_join_view.dart';
 import 'src/server_setup.dart';
 import 'src/theme.dart';
 
@@ -22,11 +24,54 @@ void main() {
   runApp(GroupChatApp(base: base, showAdmin: admin));
 }
 
-class GroupChatApp extends StatelessWidget {
+class GroupChatApp extends StatefulWidget {
   const GroupChatApp({super.key, required this.base, this.showAdmin = false});
 
   final Uri? base;
   final bool showAdmin;
+
+  @override
+  State<GroupChatApp> createState() => _GroupChatAppState();
+}
+
+class _GroupChatAppState extends State<GroupChatApp> {
+  static const _themePreference = 'light_theme';
+  late final _preferences = SharedPreferencesAsync();
+  Future<void> _themeSaved = Future.value();
+  bool _light = false;
+  bool _changedTheme = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadTheme());
+  }
+
+  Future<void> _loadTheme() async {
+    try {
+      final light = await _preferences.getBool(_themePreference) ?? false;
+      if (mounted && !_changedTheme && light != _light) {
+        setState(() => _light = light);
+      }
+    } catch (_) {
+      // Keep the default theme for this session.
+    }
+  }
+
+  void _toggleTheme() {
+    setState(() {
+      _changedTheme = true;
+      _light = !_light;
+    });
+    final light = _light;
+    _themeSaved = _themeSaved.then((_) async {
+      try {
+        await _preferences.setBool(_themePreference, light);
+      } catch (_) {
+        // The selected theme stays active for this session.
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -42,34 +87,49 @@ class GroupChatApp extends StatelessWidget {
       return supported.first;
     },
     debugShowCheckedModeBanner: false,
-    theme: chatTheme(),
+    theme: chatTheme(light: true),
+    darkTheme: chatTheme(),
+    themeMode: _light ? ThemeMode.light : ThemeMode.dark,
     builder: (context, child) =>
         Localizations.localeOf(context).languageCode == 'ja'
-        ? Theme(data: chatTheme(japanese: true), child: child!)
+        ? Theme(
+            data: chatTheme(japanese: true, light: _light),
+            child: child!,
+          )
         : child!,
-    home: base != null
-        ? _Workspace(base: base!, showAdmin: showAdmin)
+    home: widget.base != null
+        ? _Workspace(
+            base: widget.base!,
+            showAdmin: widget.showAdmin,
+            onToggleTheme: _toggleTheme,
+          )
         : ServerSetup(
+            onToggleTheme: _toggleTheme,
             builder: (selected, changeServer) => _Workspace(
               key: ValueKey(selected),
               base: selected,
               showAdmin: false,
               onChangeServer: changeServer,
+              onToggleTheme: _toggleTheme,
             ),
           ),
   );
 }
+
+enum _Destination { publicBoard, privateRoom, admin, server }
 
 class _Workspace extends StatefulWidget {
   const _Workspace({
     super.key,
     required this.base,
     required this.showAdmin,
+    required this.onToggleTheme,
     this.onChangeServer,
   });
 
   final Uri base;
   final bool showAdmin;
+  final VoidCallback onToggleTheme;
   final VoidCallback? onChangeServer;
 
   @override
@@ -78,34 +138,60 @@ class _Workspace extends StatefulWidget {
 
 class _WorkspaceState extends State<_Workspace> {
   late final _api = ChatApi(widget.base);
-  late int _tab = widget.showAdmin ? 1 : 0;
+  late _Destination _tab = widget.showAdmin
+      ? _Destination.admin
+      : _Destination.privateRoom;
+  final _tabStack = GlobalKey();
   String? _lastRoomName;
-  ChatController? _chat;
+  String? _lastPublicNickname;
+  ChatController? _privateChat;
+  ChatController? _publicChat;
 
-  void _join(MemberSession session, String roomKey) {
+  void _join(
+    MemberSession session,
+    String roomKey, {
+    bool publicBoard = false,
+  }) {
+    final chat = ChatController(_api, session, roomKey);
     setState(() {
-      _lastRoomName = session.roomName;
-      _chat = ChatController(_api, session, roomKey);
+      if (publicBoard) {
+        _lastPublicNickname = session.nickname;
+        _publicChat = chat;
+      } else {
+        _lastRoomName = session.roomName;
+        _privateChat = chat;
+      }
     });
   }
 
-  void _leave() {
-    final chat = _chat;
+  void _leave({bool publicBoard = false}) {
+    final chat = publicBoard ? _publicChat : _privateChat;
     if (chat == null) return;
     unawaited(chat.leave());
-    setState(() => _chat = null);
+    setState(() {
+      if (publicBoard) {
+        _publicChat = null;
+      } else {
+        _privateChat = null;
+      }
+    });
     // Unmount the listening view before disposing its controller.
     WidgetsBinding.instance.addPostFrameCallback((_) => chat.dispose());
   }
 
-  void _navigate(int index) {
+  void _navigate(_Destination destination) {
     FocusScope.of(context).unfocus();
-    setState(() => _tab = index);
+    if (destination == _Destination.server) {
+      widget.onChangeServer?.call();
+      return;
+    }
+    setState(() => _tab = destination);
   }
 
   @override
   void dispose() {
-    _chat?.dispose();
+    _publicChat?.dispose();
+    _privateChat?.dispose();
     _api.close();
     super.dispose();
   }
@@ -116,15 +202,30 @@ class _WorkspaceState extends State<_Workspace> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final desktop = constraints.maxWidth >= 768;
-          final chat = _chat;
+          final chat = _privateChat;
+          final publicChat = _publicChat;
           final strings = context.strings;
           final joinLabel = chat == null
               ? strings.joinRoom
               : strings.currentRoom;
           final tabs = IndexedStack(
-            index: _tab,
+            key: _tabStack,
+            index: _tab.index,
             sizing: StackFit.expand,
             children: [
+              if (publicChat == null)
+                PublicBoardJoinView(
+                  api: _api,
+                  initialNickname: _lastPublicNickname,
+                  onJoin: (session, roomKey) =>
+                      _join(session, roomKey, publicBoard: true),
+                )
+              else
+                ChatView(
+                  controller: publicChat,
+                  publicBoard: true,
+                  onLeave: () => _leave(publicBoard: true),
+                ),
               if (chat == null)
                 JoinView(
                   api: _api,
@@ -158,9 +259,9 @@ class _WorkspaceState extends State<_Workspace> {
   Widget _desktopNav(String joinLabel) => Container(
     width: 216,
     padding: const EdgeInsets.fromLTRB(16, 23, 16, 18),
-    decoration: const BoxDecoration(
-      color: sidebar,
-      border: Border(right: BorderSide(color: line)),
+    decoration: BoxDecoration(
+      color: context.colors.sidebar,
+      border: Border(right: BorderSide(color: context.colors.line)),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -168,17 +269,24 @@ class _WorkspaceState extends State<_Workspace> {
         const Padding(padding: EdgeInsets.only(left: 7), child: _Brand()),
         const SizedBox(height: 40),
         _NavItem(
+          Icons.public_rounded,
+          context.strings.publicBoard,
+          active: _tab == _Destination.publicBoard,
+          onTap: () => _navigate(_Destination.publicBoard),
+        ),
+        const SizedBox(height: 6),
+        _NavItem(
           Icons.forum_outlined,
           joinLabel,
-          active: _tab == 0,
-          onTap: () => _navigate(0),
+          active: _tab == _Destination.privateRoom,
+          onTap: () => _navigate(_Destination.privateRoom),
         ),
         const SizedBox(height: 6),
         _NavItem(
           Icons.admin_panel_settings_outlined,
           context.strings.roomManagement,
-          active: _tab == 1,
-          onTap: () => _navigate(1),
+          active: _tab == _Destination.admin,
+          onTap: () => _navigate(_Destination.admin),
         ),
         const Spacer(),
         if (widget.onChangeServer != null)
@@ -188,21 +296,28 @@ class _WorkspaceState extends State<_Workspace> {
             active: false,
             onTap: widget.onChangeServer!,
           ),
-        const Divider(color: line),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(8, 10, 0, 1),
-          child: Row(
-            children: [
-              const Icon(Icons.lock_outline_rounded, size: 17, color: accent),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  context.strings.endToEndEncryption,
-                  style: const TextStyle(color: muted, fontSize: 14),
-                ),
+        const Divider(),
+        Row(
+          children: [
+            const SizedBox(width: 8),
+            Icon(
+              _tab == _Destination.publicBoard
+                  ? Icons.public_rounded
+                  : Icons.lock_outline_rounded,
+              size: 17,
+              color: context.colors.accent,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                _tab == _Destination.publicBoard
+                    ? context.strings.publicVisibility
+                    : context.strings.endToEndEncryption,
+                style: TextStyle(color: context.colors.muted, fontSize: 13),
               ),
-            ],
-          ),
+            ),
+            ThemeToggle(onPressed: widget.onToggleTheme),
+          ],
         ),
       ],
     ),
@@ -211,43 +326,43 @@ class _WorkspaceState extends State<_Workspace> {
   Widget _mobileNav(String joinLabel) => Container(
     width: double.infinity,
     padding: const EdgeInsets.fromLTRB(17, 7, 12, 7),
-    decoration: const BoxDecoration(
-      color: sidebar,
-      border: Border(bottom: BorderSide(color: line)),
+    decoration: BoxDecoration(
+      color: context.colors.sidebar,
+      border: Border(bottom: BorderSide(color: context.colors.line)),
     ),
     child: Row(
       children: [
         const _Brand(compact: true),
         const Spacer(),
-        PopupMenuButton<int>(
+        ThemeToggle(onPressed: widget.onToggleTheme),
+        PopupMenuButton<_Destination>(
           tooltip: context.strings.navigationMenu,
-          color: panel,
+          color: context.colors.panel,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
-            side: const BorderSide(color: line),
+            side: BorderSide(color: context.colors.line),
           ),
           icon: const Icon(Icons.menu_rounded, size: 23),
-          onSelected: (value) {
-            if (value == 2) {
-              widget.onChangeServer?.call();
-            } else {
-              _navigate(value);
-            }
-          },
+          onSelected: _navigate,
           itemBuilder: (context) => [
             CheckedPopupMenuItem(
-              value: 0,
-              checked: _tab == 0,
+              value: _Destination.publicBoard,
+              checked: _tab == _Destination.publicBoard,
+              child: Text(context.strings.publicBoard),
+            ),
+            CheckedPopupMenuItem(
+              value: _Destination.privateRoom,
+              checked: _tab == _Destination.privateRoom,
               child: Text(joinLabel),
             ),
             CheckedPopupMenuItem(
-              value: 1,
-              checked: _tab == 1,
+              value: _Destination.admin,
+              checked: _tab == _Destination.admin,
               child: Text(context.strings.roomManagement),
             ),
             if (widget.onChangeServer != null)
               PopupMenuItem(
-                value: 2,
+                value: _Destination.server,
                 child: Text(context.strings.changeServer),
               ),
           ],
@@ -295,7 +410,8 @@ class _NavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = active ? accent : muted;
+    final colors = context.colors;
+    final color = active ? colors.accent : colors.muted;
     return Semantics(
       selected: active,
       button: true,
@@ -313,10 +429,10 @@ class _NavItem extends StatelessWidget {
             constraints: const BoxConstraints(minHeight: 46),
             padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 10),
             decoration: BoxDecoration(
-              color: active ? selectedSurface : Colors.transparent,
+              color: active ? colors.selectedSurface : Colors.transparent,
               borderRadius: BorderRadius.circular(9),
               border: Border.all(
-                color: active ? const Color(0xff384842) : Colors.transparent,
+                color: active ? colors.selectedBorder : Colors.transparent,
               ),
             ),
             child: Row(
@@ -325,7 +441,7 @@ class _NavItem extends StatelessWidget {
                   width: 2,
                   height: 16,
                   child: ColoredBox(
-                    color: active ? accent : Colors.transparent,
+                    color: active ? colors.accent : Colors.transparent,
                   ),
                 ),
                 const SizedBox(width: 8),

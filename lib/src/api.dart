@@ -110,12 +110,20 @@ class ChatApi {
       '/rooms/$room/join',
       body: {'ticket': ticket, 'nickname': nickname},
     );
-    return MemberSession(
-      roomId: room,
-      token: data['token'] as String,
-      memberId: data['memberId'] as String,
-      nickname: data['nickname'] as String,
-      roomName: data['roomName'] as String,
+    return MemberSession.fromJson(room, data);
+  }
+
+  Future<({MemberSession session, String roomKey})> joinPublicBoard(
+    String nickname,
+  ) async {
+    final data = await _request(
+      'POST',
+      '/public-board/join',
+      body: {'nickname': nickname},
+    );
+    return (
+      session: MemberSession.fromJson(data['roomId'] as String, data),
+      roomKey: data['roomKey'] as String,
     );
   }
 

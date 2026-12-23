@@ -65,7 +65,7 @@ function socketEvents(base, room, ticket) {
   };
 }
 
-test("password, usernames, encrypted delivery, and room lifecycle", { timeout: 90_000 }, async t => {
+test("private rooms and the public board keep separate memberships and history", { timeout: 90_000 }, async t => {
   const base = await startWorker(t);
   async function request(method, path, { token, body, status = 200 } = {}) {
     const response = await fetch(`${base}/api${path}`, {
@@ -158,6 +158,50 @@ test("password, usernames, encrypted delivery, and room lifecycle", { timeout: 9
   const decrypted = await crypto.subtle.decrypt(encryption, key, Buffer.from(event.message.ciphertext, "base64url"));
   assert.equal(new TextDecoder().decode(decrypted), plaintext);
   assert.equal((await request("POST", `${path}/messages`, { token: alice.token, body: envelope })).message.seq, message.seq);
+
+  const joinPublic = (nickname, status = 201) => request("POST", "/public-board/join", {
+    body: { nickname }, status,
+  });
+  assert.equal((await joinPublic(" ", 400)).error, "invalid_nickname");
+  const publicAlice = await joinPublic("Alice");
+  assert.equal((await joinPublic("ＡＬＩＣＥ", 409)).error, "nickname_taken");
+  assert.notEqual(publicAlice.roomId, room.id);
+  assert.equal(Buffer.from(publicAlice.roomKey, "base64url").length, 32);
+  const publicPath = `/rooms/${publicAlice.roomId}`;
+  const publicTicket = await request("POST", `${publicPath}/socket-ticket`, { token: publicAlice.token });
+  const publicSocket = socketEvents(base, publicAlice.roomId, publicTicket.ticket);
+  assert.deepEqual((await publicSocket.find(event => event.type === "snapshot")).messages, []);
+  await request("POST", `${path}/socket-ticket`, { token: publicAlice.token, status: 401 });
+
+  const publicKey = await crypto.subtle.importKey(
+    "raw", Buffer.from(publicAlice.roomKey, "base64url"), "AES-GCM", false, ["encrypt", "decrypt"],
+  );
+  const publicNonce = randomBytes(12);
+  const publicEncryption = {
+    name: "AES-GCM", iv: publicNonce,
+    additionalData: encoder.encode(`group-chat/v1/${publicAlice.roomId}/${publicAlice.memberId}/${id}`),
+  };
+  const publicText = "**公开留言** 🌿";
+  const publicEnvelope = {
+    id, nonce: encode(publicNonce),
+    ciphertext: encode(await crypto.subtle.encrypt(publicEncryption, publicKey, encoder.encode(publicText))),
+  };
+  const publicMessage = await request("POST", `${publicPath}/messages`, {
+    token: publicAlice.token, body: publicEnvelope, status: 201,
+  });
+  const publicVisitor = await joinPublic("Visitor");
+  assert.equal(publicVisitor.roomKey, publicAlice.roomKey);
+  const publicVisitorTicket = await request("POST", `${publicPath}/socket-ticket`, { token: publicVisitor.token });
+  const visitorSocket = socketEvents(base, publicAlice.roomId, publicVisitorTicket.ticket);
+  const publicHistory = (await visitorSocket.find(event => event.type === "snapshot")).messages;
+  assert.deepEqual(publicHistory, [publicMessage.message]);
+  const openedPublicMessage = await crypto.subtle.decrypt(
+    publicEncryption, publicKey, Buffer.from(publicHistory[0].ciphertext, "base64url"),
+  );
+  assert.equal(new TextDecoder().decode(openedPublicMessage), publicText);
+  publicSocket.ws.close();
+  visitorSocket.ws.close();
+  await request("DELETE", `/admin/rooms/${publicAlice.roomId}`, { token, status: 404 });
 
   const inventory = await request("GET", "/admin/rooms", { token });
   assert.deepEqual(inventory.rooms.map(row => [row.id, row.messageCount]), [[room.id, 1]]);

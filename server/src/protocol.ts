@@ -121,3 +121,7 @@ async function peppered(value: string, pepper: string): Promise<ArrayBuffer> {
 export async function credentialVerifier(credential: string, salt: string, pepper: string): Promise<string> {
   return base64url(await peppered(`group-chat/entry/v2/${salt}/${credential}`, pepper));
 }
+
+export async function publicBoardKey(pepper: string): Promise<string> {
+  return base64url(await peppered("group-chat/public-board/key/v1", pepper));
+}

@@ -57,6 +57,14 @@ class MemberSession {
     required this.roomName,
   });
 
+  factory MemberSession.fromJson(String roomId, Json data) => MemberSession(
+    roomId: roomId,
+    token: data['token'] as String,
+    memberId: data['memberId'] as String,
+    nickname: data['nickname'] as String,
+    roomName: data['roomName'] as String,
+  );
+
   final String roomId;
   final String token;
   final String memberId;

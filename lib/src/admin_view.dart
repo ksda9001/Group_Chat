@@ -134,7 +134,7 @@ class _AdminViewState extends State<AdminView> {
           const SizedBox(height: 12),
           SelectableText(
             room.name,
-            style: const TextStyle(color: accent, fontSize: 18),
+            style: TextStyle(color: context.colors.accent, fontSize: 18),
           ),
         ],
       ),
@@ -220,8 +220,8 @@ class _AdminViewState extends State<AdminView> {
             FilledButton(
               style: destructive
                   ? FilledButton.styleFrom(
-                      backgroundColor: danger,
-                      foregroundColor: background,
+                      backgroundColor: context.colors.error,
+                      foregroundColor: context.colors.onError,
                     )
                   : null,
               onPressed: () => Navigator.pop(context, true),
@@ -285,7 +285,10 @@ class _AdminViewState extends State<AdminView> {
             ),
           ),
           const SizedBox(height: 8),
-          Text(strings.adminSignInHint, style: const TextStyle(color: muted)),
+          Text(
+            strings.adminSignInHint,
+            style: TextStyle(color: context.colors.muted),
+          ),
           const SizedBox(height: 24),
           PasswordInput(
             controller: _password,
@@ -411,7 +414,7 @@ class _AdminViewState extends State<AdminView> {
                       const SizedBox(height: 5),
                       Text(
                         strings.noRoomsHint,
-                        style: const TextStyle(color: muted),
+                        style: TextStyle(color: context.colors.muted),
                       ),
                     ],
                   ),
@@ -425,7 +428,7 @@ class _AdminViewState extends State<AdminView> {
             child: Column(
               children: [
                 for (final (index, room) in _rooms.indexed) ...[
-                  if (index > 0) const Divider(height: 1, color: line),
+                  if (index > 0) Divider(height: 1, color: context.colors.line),
                   Entrance(
                     key: ValueKey(room.id),
                     order: index.clamp(0, 4),
@@ -482,8 +485,8 @@ class _AdminViewState extends State<AdminView> {
                         DateFormat.yMMMd(strings.localeName)
                             .format(room.createdAt),
                       ),
-                      style: const TextStyle(
-                        color: muted,
+                      style: TextStyle(
+                        color: context.colors.muted,
                         fontSize: 13,
                         fontFamily: 'Geist Mono',
                       ),
@@ -513,7 +516,9 @@ class _AdminViewState extends State<AdminView> {
               ),
               TextButton.icon(
                 onPressed: _busy ? null : () => _deleteRoom(room),
-                style: TextButton.styleFrom(foregroundColor: danger),
+                style: TextButton.styleFrom(
+                  foregroundColor: context.colors.error,
+                ),
                 icon: const Icon(Icons.delete_outline_rounded, size: 18),
                 label: Text(strings.deleteRoom),
               ),
@@ -545,13 +550,15 @@ class _RoomStatus extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = open ? accent : muted;
+    final color = open ? context.colors.accent : context.colors.muted;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: open ? selectedSurface : input,
+        color: open ? context.colors.selectedSurface : context.colors.input,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: open ? const Color(0xff384842) : line),
+        border: Border.all(
+          color: open ? context.colors.selectedBorder : context.colors.line,
+        ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

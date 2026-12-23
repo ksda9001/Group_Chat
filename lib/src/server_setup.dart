@@ -8,9 +8,14 @@ import 'theme.dart';
 import 'ui_errors.dart';
 
 class ServerSetup extends StatefulWidget {
-  const ServerSetup({super.key, required this.builder});
+  const ServerSetup({
+    super.key,
+    required this.builder,
+    required this.onToggleTheme,
+  });
 
   final Widget Function(Uri server, VoidCallback changeServer) builder;
+  final VoidCallback onToggleTheme;
 
   @override
   State<ServerSetup> createState() => _ServerSetupState();
@@ -94,9 +99,12 @@ class _ServerSetupState extends State<ServerSetup> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Align(
-                      alignment: Alignment.centerLeft,
-                      child: Mark(Icons.dns_outlined),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Mark(Icons.dns_outlined),
+                        ThemeToggle(onPressed: widget.onToggleTheme),
+                      ],
                     ),
                     const SizedBox(height: 16),
                     Text(
@@ -109,7 +117,7 @@ class _ServerSetupState extends State<ServerSetup> {
                     const SizedBox(height: 8),
                     Text(
                       strings.connectServerHint,
-                      style: const TextStyle(color: muted),
+                      style: TextStyle(color: context.colors.muted),
                     ),
                     const SizedBox(height: 19),
                     FieldLabel(
