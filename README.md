@@ -58,12 +58,18 @@ cp .dev.vars.example .dev.vars
 npm run dev
 ```
 
-按需修改 `.dev.vars` 的本地密码，默认访问 `http://localhost:8787`。应使用 HTTPS 部署正式实例。根目录运行 `flutter analyze` 和 `flutter test`。在 `server` 运行 `npm run check` 和 `npm test`，后者会启动隔离的本地 Worker，验证实时消息和房间管理流程。
+按需修改 `.dev.vars` 的本地密码，默认访问 `http://localhost:8787`。应使用 HTTPS 部署正式实例。根目录运行 `flutter analyze` 和 `flutter test`。在 `server` 运行 `npm run check` 和 `npm test`，后者会启动隔离的本地 Worker，验证实时消息和房间管理流程、历史记录和 SEO；未构建 Flutter Web 时，HTTP 测试使用仓库中的静态入口文件，不验证 Dart 界面的实际渲染。
 
 ## 消息与密钥
 
 - Flutter 客户端使用 `cryptography` 库进行 AES-256-GCM 加密。正文、Markdown 和 Emoji 都加密后才发送。
 - 创建密码聊天室的客户端生成独立的 256 位聊天密钥。客户端用房间密码和随机盐通过 PBKDF2 和 HKDF 派生入口凭据及密钥加密材料，上传入口凭据和加密后的聊天密钥。访客在本机解开密钥，房间密码和聊天密钥均不会直接发送给服务器。
 - 公共留言板使用单独的聊天密钥。服务器在访客加入时提供密钥，客户端会在发送前加密留言。
-- 后端按房间存储消息密文、随机数、用户名、发送时间等元数据。每个房间保留最近 300 条消息，客户端加载最新 100 条。房间密码用于保护共享密钥，请选用长随机密码。
+- 后端按房间存储消息密文、随机数、用户名、发送时间等元数据。每个房间仍保留最近 300 条消息，客户端现在可加载并查看全部 300 条已保留消息。房间密码用于保护共享密钥，请选用长随机密码。
 - Markdown 链接只在点击时打开。图片使用显式链接，客户端不会因接收消息自动请求远程图片。
+
+## 搜索引擎与数据兼容性
+
+只有公共入口提供可索引的产品介绍、分享元数据和单 URL sitemap（使用实际访问域名，不写死部署地址）。管理页、其他 SPA 路径和 JSON API 返回 noindex；聊天室记录、房间密码和会话不出现在 sitemap 或公开网页元数据中。公共留言板不是私密聊天室。
+
+本次优化保留原有 Durable Object 名称、SQLite 表和迁移、房间密钥派生、密码、消息密文与消息保留策略。升级时使用既有 Worker、CHAT 绑定和原 ROOM_PASSWORD_PEPPER，不要清空存储、重建 Durable Object 或更换 pepper。

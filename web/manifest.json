@@ -5,7 +5,7 @@
   "display": "standalone",
   "background_color": "#111315",
   "theme_color": "#111315",
-  "description": "使用聊天室名称和密码进入的加密聊天室。",
+  "description": "无需注册的加密密码聊天室与独立公共留言板，支持实时聊天和 Markdown。",
   "icons": [
     {"src": "icons/Icon-192.png", "sizes": "192x192", "type": "image/png"},
     {"src": "icons/Icon-512.png", "sizes": "512x512", "type": "image/png"},

@@ -1,51 +1,48 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { createServer } from "node:net";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { access, readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import { hkdfSync, pbkdf2Sync, randomBytes } from "node:crypto";
-import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
+import { build } from "esbuild";
+import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 
 const adminPassword = "test-admin";
 const roomPassword = "integration-test-room-only";
-const worker = new URL("../node_modules/wrangler/bin/wrangler.js", import.meta.url);
-const scratch = new URL("../.wrangler/", import.meta.url);
+const server = new URL("../", import.meta.url);
 
+// Run the actual Worker and SQLite Durable Object locally, avoiding CLI
+// network-interface discovery. Use built web assets when available, or the
+// checked-in bootstrap/metadata for HTTP tests without a Flutter installation.
 async function startWorker(t) {
-  const probe = createServer();
-  probe.listen(0, "127.0.0.1");
-  await once(probe, "listening");
-  const { port } = probe.address();
-  await new Promise((resolve, reject) => probe.close(error => error ? reject(error) : resolve()));
-  const base = `http://127.0.0.1:${port}`;
-  await mkdir(scratch, { recursive: true });
-  const directory = await mkdtemp(new URL("test-", scratch).pathname);
-  const child = spawn(process.execPath, [
-    worker.pathname, "dev", "--ip", "127.0.0.1", "--port", String(port),
-    "--persist-to", directory,
-    "--var", `ADMIN_PASSWORD:${adminPassword}`,
-    "--var", `ROOM_PASSWORD_PEPPER:${randomBytes(32).toString("base64url")}`,
-  ], { cwd: new URL("../", import.meta.url), env: { ...process.env, WRANGLER_SEND_METRICS: "false", WRANGLER_HIDE_BANNER: "true" } });
-  let output = "";
-  for (const stream of [child.stdout, child.stderr]) stream.on("data", data => output += data);
-  const exited = once(child, "exit");
-  t.after(async () => {
-    child.kill("SIGTERM");
-    await exited;
-    await rm(directory, { recursive: true, force: true });
+  const config = JSON.parse(await readFile(new URL("wrangler.jsonc", server), "utf8"));
+  const built = new URL(`${config.assets.directory}/`, server);
+  const assets = await access(new URL("index.html", built))
+    .then(() => built, () => new URL("../web/", server));
+  const bundle = await build({
+    entryPoints: [fileURLToPath(new URL(config.main, server))],
+    bundle: true, write: false, format: "esm", platform: "browser",
+    external: ["cloudflare:*"],
   });
-  for (let attempt = 0; attempt < 100; attempt++) {
-    if (child.exitCode !== null) break;
-    try {
-      const result = await fetch(`${base}/api/health`, { signal: AbortSignal.timeout(500) });
-      if (result.ok) return base;
-    } catch {
-      // The process may still be opening its port.
-    }
-    await delay(150);
-  }
-  assert.fail(`Worker failed to start:\n${output}`);
+  const mf = new Miniflare(convertV4MiniflareOptions({
+    host: "127.0.0.1", port: 0, modules: true, script: bundle.outputFiles[0].text,
+    compatibilityDate: config.compatibility_date,
+    durableObjects: Object.fromEntries(config.durable_objects.bindings.map(binding => [binding.name, {
+      className: binding.class_name,
+      useSQLite: config.migrations.some(m => m.new_sqlite_classes?.includes(binding.class_name)),
+    }])),
+    bindings: {
+      ADMIN_PASSWORD: adminPassword,
+      ROOM_PASSWORD_PEPPER: randomBytes(32).toString("base64url"),
+    },
+    assets: {
+      directory: fileURLToPath(assets), binding: config.assets.binding,
+      routerConfig: { has_user_worker: true, invoke_user_worker_ahead_of_assets: config.assets.run_worker_first },
+      assetConfig: { not_found_handling: config.assets.not_found_handling },
+    },
+  }));
+  t.after(() => mf.dispose());
+  return (await mf.ready).origin;
 }
 
 function socketEvents(base, room, ticket) {
@@ -205,6 +202,23 @@ test("private rooms and the public board keep separate memberships and history",
 
   const inventory = await request("GET", "/admin/rooms", { token });
   assert.deepEqual(inventory.rooms.map(row => [row.id, row.messageCount]), [[room.id, 1]]);
+  // Fill the existing 300-message retention window. Multiple test-only
+  // authenticated senders keep the fixture within per-member rate limits.
+  const oldId = message.id;
+  const senders = [alice, bob, await join(await access(), "Carol"), await join(await access(), "Dan")];
+  for (let index = 0; index < 299; index++) {
+    const sender = senders[index % senders.length];
+    const historicalId = encode(randomBytes(16));
+    const historicalNonce = randomBytes(12);
+    const historicalEncryption = {
+      name: "AES-GCM", iv: historicalNonce,
+      additionalData: encoder.encode(`group-chat/v1/${room.id}/${sender.memberId}/${historicalId}`),
+    };
+    await request("POST", `${path}/messages`, { token: sender.token, status: 201, body: {
+      id: historicalId, nonce: encode(historicalNonce),
+      ciphertext: encode(await crypto.subtle.encrypt(historicalEncryption, key, encoder.encode(`History ${index}`))),
+    }});
+  }
   await request("PATCH", `/admin/rooms/${room.id}`, { token, body: { status: "closed" } });
   await bobSocket.find(event => event.type === "room_closed");
   assert.equal((await lookup(409)).error, "room_closed");
@@ -214,9 +228,56 @@ test("private rooms and the public board keep separate memberships and history",
   const reopened = await join(await access(), "Alice");
   const current = await request("POST", `${path}/socket-ticket`, { token: reopened.token });
   const reopenedSocket = socketEvents(base, room.id, current.ticket);
-  assert.equal((await reopenedSocket.find(event => event.type === "snapshot")).messages[0].ciphertext, envelope.ciphertext);
+  const retainedHistory = (await reopenedSocket.find(event => event.type === "snapshot")).messages;
+  assert.equal(retainedHistory.length, 300);
+  assert.equal(retainedHistory[0].id, oldId);
+  assert.equal(retainedHistory[0].ciphertext, envelope.ciphertext);
+  assert.ok(retainedHistory.every((item, index, history) => index === 0 || item.seq > history[index - 1].seq));
   await request("DELETE", `/admin/rooms/${room.id}`, { token });
   await reopenedSocket.find(event => event.type === "room_deleted");
   assert.deepEqual((await request("GET", "/admin/rooms", { token })).rooms, []);
   assert.equal((await lookup(404)).error, "room_not_found");
+});
+
+
+test("public landing metadata and crawler documents never index chat or admin data", { timeout: 30_000 }, async t => {
+  const base = await startWorker(t);
+  const landing = await fetch(`${base}/?private_hint=never-copy-this`);
+  assert.equal(landing.status, 200);
+  assert.equal(landing.headers.get("x-robots-tag"), null);
+  assert.equal(landing.headers.get("link"), `<${base}/>; rel="canonical"`);
+  assert.equal(landing.headers.get("x-frame-options"), "DENY");
+  assert.match(landing.headers.get("content-security-policy"), /frame-ancestors 'none'/);
+  const html = await landing.text();
+  assert.ok(html.includes(`<link rel="canonical" href="${base}/">`));
+  assert.ok(html.includes(`property="og:url" content="${base}/"`));
+  assert.ok(html.includes(`property="og:image" content="${base}/icons/Icon-512.png"`));
+  assert.match(html, /<h1>Message · 私人聊天室与公共留言板<\/h1>/);
+  assert.match(html, /flutter-first-frame/);
+  assert.ok(!html.includes("never-copy-this"));
+
+  for (const path of ["/admin", "/not-a-real-route"]) {
+    const page = await fetch(`${base}${path}`, { headers: { "Sec-Fetch-Mode": "navigate" } });
+    assert.match(page.headers.get("x-robots-tag"), /noindex/);
+    assert.ok(!(await page.text()).includes('rel="canonical"'));
+  }
+  const api = await fetch(`${base}/api/health`);
+  assert.match(api.headers.get("x-robots-tag"), /noindex/);
+  assert.equal(api.headers.get("cache-control"), "no-store");
+  const forbidden = await fetch(`${base}/api/health`, { headers: { Origin: "https://unrelated.example" } });
+  assert.equal(forbidden.status, 403);
+  assert.match(forbidden.headers.get("x-robots-tag"), /noindex/);
+
+  const robots = await fetch(`${base}/robots.txt`);
+  assert.match(robots.headers.get("content-type"), /^text\/plain/);
+  assert.ok((await robots.text()).includes(`Sitemap: ${base}/sitemap.xml`));
+  const sitemap = await fetch(`${base}/sitemap.xml`);
+  assert.match(sitemap.headers.get("content-type"), /^application\/xml/);
+  const xml = await sitemap.text();
+  assert.ok(xml.includes(`<loc>${base}/</loc>`));
+  assert.equal([...xml.matchAll(/<loc>/g)].length, 1);
+  assert.ok(!xml.includes("/admin") && !xml.includes("/api"));
+  const head = await fetch(`${base}/sitemap.xml`, { method: "HEAD" });
+  assert.equal(head.status, 200);
+  assert.equal(await head.text(), "");
 });

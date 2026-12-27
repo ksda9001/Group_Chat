@@ -13,6 +13,9 @@ import 'room_crypto.dart';
 enum ConnectionPhase { connecting, ready, reconnecting, ended }
 
 class ChatController extends ChangeNotifier {
+  // Match the server retention window so reconnects can show every stored message.
+  static const _historyLimit = 300;
+
   ChatController(this._api, this.member, String roomKey)
     : _crypto = RoomCrypto(roomKey);
 
@@ -158,8 +161,8 @@ class ChatController extends ChangeNotifier {
   }
 
   void _trimHistory() {
-    if (_messages.length <= 100) return;
-    for (final message in messages.take(_messages.length - 100)) {
+    if (_messages.length <= _historyLimit) return;
+    for (final message in messages.take(_messages.length - _historyLimit)) {
       _messages.remove(message.stored.envelope.id);
     }
   }
