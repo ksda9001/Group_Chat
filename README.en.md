@@ -4,6 +4,34 @@
 
 A shared Flutter interface and protocol for web, Android and iOS. Cloudflare Workers and a SQLite-backed Durable Object handle real-time WebSocket messages. Guests can enter a password-protected room or the public message board without an account.
 
+## Decide and try a local room
+
+Useful for temporary password-protected group chat or public boards without accounts. A display username is not verified real-world identity. Private rooms use client-side encryption, but the public board is accessible to everyone and its key is supplied by the server. This is not permanent archival storage or an anonymity guarantee (latest 300 messages per room).
+
+```bash
+git clone https://github.com/ksda9001/Group_Chat.git
+cd Group_Chat
+# Select the feature branch while its PR is open; skip after merge
+git switch dot/group-chat-seo-history-20261227
+flutter pub get
+flutter build web --release --no-web-resources-cdn --web-content-hash
+cd server
+npm ci
+cp .dev.vars.example .dev.vars
+npm run dev
+```
+
+Choose separate random local-only values in `.dev.vars`: `ADMIN_PASSWORD` (10+ characters) and `ROOM_PASSWORD_PEPPER` (32+ characters). Open the local URL (typically http://localhost:8787), then `/admin`; create a test room `local-demo-room`. Join from two independent browser windows under different test names and send “hello” plus a Markdown message; both should receive the records. Close/reopen a disposable room to check disconnection/history, never delete a real room as a test. On Windows use `Copy-Item .dev.vars.example .dev.vars`.
+
+| Symptom | Troubleshoot |
+|---|---|
+| Entry fails | Confirm room/password, open state and unique online name; do not reset the pepper. |
+| Missing old history | Latest 300 messages only; verify original storage, pepper, Worker and version. |
+| Blank web or failed App connection | Verify Flutter web assets, Worker static path and HTTPS endpoint; backend tests cannot establish real UI coverage. |
+| Unfamiliar link/image | Open remote resources only intentionally; do not enter credentials on untrusted pages. |
+
+Source: [Flutter client](lib/), [Worker](server/src/), [room crypto](lib/src/room_crypto.dart), [backend tests](server/test/), [client tests](test/).
+
 ## Use
 
 1. The administrator opens `/admin`, or Room management in the web/app, and authenticates with the configured admin password.
