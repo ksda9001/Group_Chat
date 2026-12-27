@@ -1,5 +1,9 @@
 # Message
 
+[English](README.en.md)
+
+**无需注册即可进入密码聊天室或公共留言板。** 安装/加入与管理权限分开；部署时请保留现有 Durable Object、SQLite 数据和独立密钥。本文描述当前功能分支，完整 Flutter 界面仍需实机验证。
+
 Flutter 网页、Android 和 iOS 共用一套界面与协议。后端使用 Cloudflare Workers 和支持 SQLite、WebSocket 的 Durable Object。
 
 ## 使用方法
