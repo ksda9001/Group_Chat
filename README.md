@@ -1,6 +1,40 @@
 # Message
 
+[English](README.en.md)
+
+**无需注册即可进入密码聊天室或公共留言板。** 安装/加入与管理权限分开；部署时请保留现有 Durable Object、SQLite 数据和独立密钥。本文描述当前功能分支，完整 Flutter 界面仍需实机验证。
+
 Flutter 网页、Android 和 iOS 共用一套界面与协议。后端使用 Cloudflare Workers 和支持 SQLite、WebSocket 的 Durable Object。
+
+## 快速判断与演示
+
+适合临时密码群聊及公共留言板：无需账号，但用户名并非经过认证的真实身份。私密房间使用客户端加密，公共留言板人人可读，服务器能提供其密钥。不是永久存档或匿名通信保障；每房间仅保留最新 300 条。
+
+在独立本地环境尝试两个测试访客（不操作线上数据）：
+
+```bash
+git clone https://github.com/ksda9001/Group_Chat.git
+cd Group_Chat
+# 当前 PR 尚未合并时切换到功能分支；合并后跳过此行
+git switch dot/group-chat-seo-history-20261227
+flutter pub get
+flutter build web --release --no-web-resources-cdn --web-content-hash
+cd server
+npm ci
+cp .dev.vars.example .dev.vars
+npm run dev
+```
+
+编辑本地 `.dev.vars`，将两个占位值替换为仅供测试的不同随机值（`ADMIN_PASSWORD` 至少 10 字符、`ROOM_PASSWORD_PEPPER` 至少 32 字符）。访问打印的本地地址通常为 http://localhost:8787，打开 `/admin` 创建 `local-demo-room`；两个独立浏览器窗口用不同测试名加入，分别发送 **hello** 和一条 Markdown 消息；应在双方看到记录。关闭并重新打开房间可验证授权断开与历史读取；不要在正式房间进行删除实验。Windows 用 PowerShell 的 `Copy-Item .dev.vars.example .dev.vars` 替代 cp。
+
+| 常见问题 | 排查 |
+|---|---|
+| 无法进入 | 检查输入的房间名称/密码、是否已关闭、是否在线重名；不要重置 pepper。 |
+| 加载不到旧消息 | 每房最多 300 条；确认原存储、原 pepper、正确 Worker 及版本。 |
+| 网页空白或 App 连不上 | 确认 Flutter Web 已成功生成、Worker 静态资源路径和 HTTPS 服务地址；后台测试不能替代真实 UI。 |
+| 不明链接/图片 | 只在明确点击后打开远程资源；不输入不可信密码和资料。 |
+
+结构：[Flutter 客户端](lib/) · [Worker](server/src/) · [房间密钥](lib/src/room_crypto.dart) · [后端测试](server/test/) · [客户端测试](test/)。
 
 ## 使用方法
 
@@ -58,12 +92,18 @@ cp .dev.vars.example .dev.vars
 npm run dev
 ```
 
-按需修改 `.dev.vars` 的本地密码，默认访问 `http://localhost:8787`。应使用 HTTPS 部署正式实例。根目录运行 `flutter analyze` 和 `flutter test`。在 `server` 运行 `npm run check` 和 `npm test`，后者会启动隔离的本地 Worker，验证实时消息和房间管理流程。
+按需修改 `.dev.vars` 的本地密码，默认访问 `http://localhost:8787`。应使用 HTTPS 部署正式实例。根目录运行 `flutter analyze` 和 `flutter test`。在 `server` 运行 `npm run check` 和 `npm test`，后者会启动隔离的本地 Worker，验证实时消息和房间管理流程、历史记录和 SEO；未构建 Flutter Web 时，HTTP 测试使用仓库中的静态入口文件，不验证 Dart 界面的实际渲染。
 
 ## 消息与密钥
 
 - Flutter 客户端使用 `cryptography` 库进行 AES-256-GCM 加密。正文、Markdown 和 Emoji 都加密后才发送。
 - 创建密码聊天室的客户端生成独立的 256 位聊天密钥。客户端用房间密码和随机盐通过 PBKDF2 和 HKDF 派生入口凭据及密钥加密材料，上传入口凭据和加密后的聊天密钥。访客在本机解开密钥，房间密码和聊天密钥均不会直接发送给服务器。
 - 公共留言板使用单独的聊天密钥。服务器在访客加入时提供密钥，客户端会在发送前加密留言。
-- 后端按房间存储消息密文、随机数、用户名、发送时间等元数据。每个房间保留最近 300 条消息，客户端加载最新 100 条。房间密码用于保护共享密钥，请选用长随机密码。
+- 后端按房间存储消息密文、随机数、用户名、发送时间等元数据。每个房间仍保留最近 300 条消息，客户端现在可加载并查看全部 300 条已保留消息。房间密码用于保护共享密钥，请选用长随机密码。
 - Markdown 链接只在点击时打开。图片使用显式链接，客户端不会因接收消息自动请求远程图片。
+
+## 搜索引擎与数据兼容性
+
+只有公共入口提供可索引的产品介绍、分享元数据和单 URL sitemap（使用实际访问域名，不写死部署地址）。管理页、其他 SPA 路径和 JSON API 返回 noindex；聊天室记录、房间密码和会话不出现在 sitemap 或公开网页元数据中。公共留言板不是私密聊天室。
+
+本次优化保留原有 Durable Object 名称、SQLite 表和迁移、房间密钥派生、密码、消息密文与消息保留策略。升级时使用既有 Worker、CHAT 绑定和原 ROOM_PASSWORD_PEPPER，不要清空存储、重建 Durable Object 或更换 pepper。

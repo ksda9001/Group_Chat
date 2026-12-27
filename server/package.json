@@ -9,6 +9,8 @@
     "test": "node --test test/*.test.mjs"
   },
   "devDependencies": {
+    "esbuild": "0.28.2",
+    "miniflare": "5.20261217.1",
     "typescript": "^5.9.3",
     "wrangler": "4.177.0"
   }

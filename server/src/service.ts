@@ -13,7 +13,7 @@ const MINUTE = 60_000;
 const SESSION_LIFETIME = 12 * 60 * MINUTE;
 const ACCESS_LIFETIME = 5 * MINUTE;
 const TICKET_LIFETIME = 30_000;
-const HISTORY_LIMIT = 100;
+// Return every retained message when reconnecting; keep the existing retention policy.
 const RETENTION_LIMIT = 300;
 const PUBLIC_BOARD_ID = "00000000-0000-4000-8000-000000000001";
 const PUBLIC_BOARD_NAME = "Public board";
@@ -413,7 +413,7 @@ export class ChatService extends DurableObject<ChatEnv> {
     const attachment: SocketContext = { id: member.id, roomId, expiresAt: member.expiresAt };
     server.serializeAttachment(attachment);
     const messages = this.sql.exec<EncryptedMessage>(
-      `SELECT ${messageFields} FROM messages WHERE room_id = ? ORDER BY seq DESC LIMIT ?`, roomId, HISTORY_LIMIT,
+      `SELECT ${messageFields} FROM messages WHERE room_id = ? ORDER BY seq DESC LIMIT ?`, roomId, RETENTION_LIMIT,
     ).toArray().reverse();
     this.send(server, { type: "snapshot", messages });
     this.broadcastPresence(roomId);
