@@ -6,6 +6,36 @@
 
 Flutter 网页、Android 和 iOS 共用一套界面与协议。后端使用 Cloudflare Workers 和支持 SQLite、WebSocket 的 Durable Object。
 
+## 快速判断与演示
+
+适合临时密码群聊及公共留言板：无需账号，但用户名并非经过认证的真实身份。私密房间使用客户端加密，公共留言板人人可读，服务器能提供其密钥。不是永久存档或匿名通信保障；每房间仅保留最新 300 条。
+
+在独立本地环境尝试两个测试访客（不操作线上数据）：
+
+```bash
+git clone https://github.com/ksda9001/Group_Chat.git
+cd Group_Chat
+# 当前 PR 尚未合并时切换到功能分支；合并后跳过此行
+git switch dot/group-chat-seo-history-20261227
+flutter pub get
+flutter build web --release --no-web-resources-cdn --web-content-hash
+cd server
+npm ci
+cp .dev.vars.example .dev.vars
+npm run dev
+```
+
+编辑本地 `.dev.vars`，将两个占位值替换为仅供测试的不同随机值（`ADMIN_PASSWORD` 至少 10 字符、`ROOM_PASSWORD_PEPPER` 至少 32 字符）。访问打印的本地地址通常为 http://localhost:8787，打开 `/admin` 创建 `local-demo-room`；两个独立浏览器窗口用不同测试名加入，分别发送 **hello** 和一条 Markdown 消息；应在双方看到记录。关闭并重新打开房间可验证授权断开与历史读取；不要在正式房间进行删除实验。Windows 用 PowerShell 的 `Copy-Item .dev.vars.example .dev.vars` 替代 cp。
+
+| 常见问题 | 排查 |
+|---|---|
+| 无法进入 | 检查输入的房间名称/密码、是否已关闭、是否在线重名；不要重置 pepper。 |
+| 加载不到旧消息 | 每房最多 300 条；确认原存储、原 pepper、正确 Worker 及版本。 |
+| 网页空白或 App 连不上 | 确认 Flutter Web 已成功生成、Worker 静态资源路径和 HTTPS 服务地址；后台测试不能替代真实 UI。 |
+| 不明链接/图片 | 只在明确点击后打开远程资源；不输入不可信密码和资料。 |
+
+结构：[Flutter 客户端](lib/) · [Worker](server/src/) · [房间密钥](lib/src/room_crypto.dart) · [后端测试](server/test/) · [客户端测试](test/)。
+
 ## 使用方法
 
 1. 打开网页的 `/admin`，或在网页/App 中选择「房间管理」。输入部署时设置的管理员密码。
